@@ -1,0 +1,10 @@
+/target/
+node_modules/
+/ui/dist/
+*.log
+*.dmp
+.env
+.claude/settings.local.json
+
+# Rebuilt by Tauri on every build
+/crates/kk-app/gen/
