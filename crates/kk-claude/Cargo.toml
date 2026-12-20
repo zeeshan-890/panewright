@@ -1,0 +1,22 @@
+[package]
+name = "kk-claude"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "fake-claude" # plays scripted CLI behaviour for tests; never shipped
+path = "src/bin/fake_claude.rs"
+
+[dependencies]
+kk-ipc.workspace = true
+kk-platform.workspace = true
+kk-proto.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
