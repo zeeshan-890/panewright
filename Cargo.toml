@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+kk-ipc = { path = "crates/kk-ipc" }
+kk-dap = { path = "crates/kk-dap" }
+kk-git = { path = "crates/kk-git" }
+kk-host = { path = "crates/kk-host" }
+kk-lsp = { path = "crates/kk-lsp" }
+kk-mcp = { path = "crates/kk-mcp" }
+kk-store = { path = "crates/kk-store" }
+kk-claude = { path = "crates/kk-claude" }
+kk-platform = { path = "crates/kk-platform" }
+kk-files = { path = "crates/kk-files" }
+kk-term = { path = "crates/kk-term" }
+kk-proto = { path = "crates/kk-proto" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1.45"
+ts-rs = "12.0.1"
+uuid = { version = "1.29", features = ["v4"] }
+# Same version that tokio already pulls in, to avoid building it twice.
+windows-sys = "0.61"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+await_holding_lock = "deny"
+
+[profile.dev]
+debug = "line-tables-only" # keeps the target folder small; disk space is tight
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "symbols"
