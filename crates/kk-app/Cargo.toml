@@ -1,0 +1,38 @@
+[package]
+name = "kk-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "karkhana"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+kk-host.workspace = true
+kk-ipc.workspace = true
+kk-platform.workspace = true
+kk-store.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+# Already part of the plugin that was used before, which cannot report a click.
+tauri-winrt-notification = "0.8.1"
+tokio.workspace = true
+# Already in the app through Tauri. Windows' speech recognition is only in this interface.
+windows = { version = "0.62", features = ["Foundation_Collections", "Globalization", "Media_SpeechRecognition"] }
+windows-collections = "0.3"
+
+[features]
+# Set by the Tauri tool for builds that contain the interface instead of loading it from Vite.
+custom-protocol = ["tauri/custom-protocol"]
+
+[lints]
+workspace = true
