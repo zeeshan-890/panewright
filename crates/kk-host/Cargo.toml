@@ -1,0 +1,27 @@
+[package]
+name = "kk-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kk-claude.workspace = true
+kk-dap.workspace = true
+kk-files.workspace = true
+kk-git.workspace = true
+kk-ipc.workspace = true
+kk-lsp.workspace = true
+kk-mcp.workspace = true
+kk-platform.workspace = true
+kk-proto.workspace = true
+kk-store.workspace = true
+kk-term.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
