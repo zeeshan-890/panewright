@@ -13,7 +13,7 @@ pub use change::{create, rename};
 pub use list::{all_names, find_names, list};
 pub use review::Reviews;
 pub use search::{Query, search};
-pub use text::{Backups, read, write};
+pub use text::{Backups, picture, read, write};
 pub use watch::{News, Watch};
 
 use std::io;

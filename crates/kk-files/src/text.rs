@@ -14,6 +14,7 @@ use crate::{FileError, failed, key, resolve};
 /// Larger files open in part and cannot be changed.
 const MAX_EDITED: usize = 5 * 1024 * 1024;
 const MAX_IMAGE: u64 = 15 * 1024 * 1024;
+const MAX_PICTURE: u64 = 8 * 1024 * 1024;
 const MAX_BACKUPS: usize = 500;
 
 /// Tells versions of a file apart.
@@ -89,6 +90,22 @@ fn encode(text: &str, encoding: Encoding) -> Result<Vec<u8>, FileError> {
             text.chars().map(byte).collect::<Result<_, _>>()?
         }
     })
+}
+
+/// A picture that Claude looked at, for the chat. Only an image file is read, whatever the
+/// folder, and a large one is not, because the chat shows it small.
+pub fn picture(path: &Path) -> Result<String, FileError> {
+    let failed_to_read = || failed(path, "read");
+    let kind = image_type(path).filter(|_| path.is_absolute());
+    let kind = kind.ok_or_else(|| failed_to_read()(io::Error::other("it is not a picture")))?;
+    let file = File::open(path).map_err(failed_to_read())?;
+    let about = file.metadata().map_err(failed_to_read())?;
+    if !about.is_file() || about.len() > MAX_PICTURE {
+        return Err(failed_to_read()(io::Error::other("it is too large to show")));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_PICTURE).read_to_end(&mut bytes).map_err(failed_to_read())?;
+    Ok(format!("data:{kind};base64,{}", BASE64_STANDARD.encode(&bytes)))
 }
 
 /// Reads a file for the editor. The text always has plain `\n` line ends.
@@ -304,6 +321,18 @@ mod tests {
         root.put("a.PNG", b"\x89PNG");
         assert!(read(&root, "a.PNG").unwrap().text.starts_with("data:image/png;base64,iVBO"));
         assert!(read(&root, "").is_err());
+    }
+
+    #[test]
+    fn a_picture_is_shown_only_for_a_full_path_to_an_image() {
+        let root = Temporary::new("picture");
+        root.put("a.png", b"\x89PNG");
+        root.put("notes.txt", "secret");
+        let full = root.join("a.png");
+        assert!(picture(&full).unwrap().starts_with("data:image/png;base64,"));
+        assert!(picture(&root.join("notes.txt")).is_err());
+        assert!(picture(Path::new("a.png")).is_err());
+        assert!(picture(&root.join("missing.png")).is_err());
     }
 
     #[test]
