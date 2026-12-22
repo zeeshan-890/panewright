@@ -39,6 +39,10 @@ Both roles are the same executable started with a different argument, so there i
 
 The host is the one process whose loss is expensive. So it does no rendering and keeps parsing of untrusted data inside supervised tasks.
 
+### The speech process
+
+`karkhana.exe speech` is started by the window process when the microphone opens, only if `parakeet.dll` and its model are in the tools folder, and ends when the microphone closes or after 60 s without a request. It loads the model once (about 500 MB) and writes down the phrase so far, sent again about every 0.6 s of new sound, over its standard input and output. It is in a job object like any child, each request has a 90 s limit, and a crash in the library costs only that dictation. The FFI is in `kk-platform` and follows `parakeet.h` of whisper.cpp release b5907.
+
 ### Process ownership with job objects
 
 - Every child is started suspended, placed in a Windows job object, then resumed. No child can escape by being quick.

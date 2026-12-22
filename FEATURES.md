@@ -33,7 +33,7 @@ The built window differs from this first sketch: it follows VS Code. Sessions ar
 
 Session marks: turning ring working, ✓ finished and unread, triangle needs you, dot ready, circle asleep, ✕ failed. Each has its own shape as well as colour.
 
-**Visual style:** clean like VS Code, with its Dark Modern and Light Modern colours, and two warm themes (dark and light). Icons are VS Code's own set, [Codicons](https://github.com/microsoft/vscode-codicons) (CC BY 4.0), as a 150 KB font. The conversation has a warm accent of its own. Colour is otherwise kept for status. Tool calls are single rows that open on click, joined by a line; a command shows itself and its output opens on request. Above a conversation stand its name (click to rename), the history of the folder with a search, and a button for a new one; an empty conversation offers the last ones. Karkhana does not use Anthropic's logo or name in its own branding. A menu bar (File, Edit, View, Go, Session, Run, Terminal) with a search for commands and buttons for the most used ones; every command shows its keys, and is grey where it cannot work. Full keyboard use and visible focus.
+**Visual style:** clean like VS Code, with its Dark Modern and Light Modern colours, and two warm themes (dark and light). Icons are VS Code's own set, [Codicons](https://github.com/microsoft/vscode-codicons) (CC BY 4.0), as a 150 KB font. Files, folders and tool calls have an icon and a muted colour by type; the frame around them stays neutral, with one warm accent for what is chosen. Colour is otherwise kept for status. Tool calls are single rows that open on click, joined by a line; a command shows itself and its output opens on request. Above a conversation stand its name (click to rename), the history of the folder with a search, and a button for a new one; an empty conversation offers the last ones. A new or earlier conversation opens in the chat that the project already has; the one that was there stays open. A finished background task shows as a line, not as a message of the user. Karkhana does not use Anthropic's logo or name in its own branding. A menu bar (File, Edit, View, Go, Session, Run, Terminal) with a search for commands and buttons for the most used ones; every command shows its keys, and is grey where it cannot work. Full keyboard use and visible focus.
 
 ## 3. Projects and panes
 
@@ -55,7 +55,7 @@ Same abilities as the VS Code extension.
 | C1 | Live conversation: text, thinking, tool calls, command output, diffs, subagents, to-do lists | Every message type in the recorded fixtures has a proper view; unknown ones show as a raw row |
 | C2 | Message box: multiple lines, `/` for commands and skills, `@` for files, history, draft saved | A draft survives a UI crash |
 | C3 | Attach files, pasted images, screenshots, selected code or terminal text | An image pasted with Ctrl+V reaches Claude |
-| C4 | Queue messages while Claude works; edit or cancel them; interrupt with Esc | Stopping shows within 1 second |
+| C4 | Queue messages while Claude works: they are read when the turn ends. Edit or cancel them, or move one up so that Claude reads it at its next step, without stopping the current one. Esc interrupts | Stopping shows within 1 second |
 | C5 | Choose model, effort, thinking and fast mode | Choices come from the CLI, never a fixed list |
 | C6 | Session list: search, rename, group, archive, resume, fork, export | The list opens under 300 ms with 439 saved sessions |
 | C7 | Rewind code, conversation or both to an earlier message | Shows affected files first and states that shell commands are not undone |
@@ -121,7 +121,7 @@ Karkhana has no extension system of its own (decided 2026-12-20), and VS Code ex
 
 | Id | Feature | Done when |
 |---|---|---|
-| V1 | Dictate into the message box: the microphone button or Ctrl+D starts and stops it, and holding either down records only while held. Windows speech recognition writes the words | Text appears at the caret while speaking; Esc or typing ends it; nothing is sent until the user confirms. Without the Windows setting it needs, the box says so and offers to open it |
+| V1 | Dictate into the message box: the microphone button or Ctrl+D starts and stops it, and holding either down records only while held. With `parakeet.dll` (whisper.cpp) and its model in the tools folder, the words are written on this PC and appear while being said, without "um", "uh" and stutters. A process of its own (`karkhana.exe speech`) holds the model, about 500 MB, only while the microphone is open. Without them, Windows speech recognition writes the words | Text appears at the caret while speaking; Esc or typing ends it; nothing is sent until the user confirms. With Windows recognition and without the setting it needs, the box says so and offers to open it |
 | V2 | Voice mode, off until chosen: a pause of 2 seconds sends the message and the answer is read aloud; spoken approval requests | Uses installed Windows voices; the microphone is closed while the answer is read |
 | V3 | Voice commands for the control centre, such as "what is waiting?" | Approvals for risky actions still need a key or click |
 | B1 | Browser use through Claude in Chrome | Works from any pane; set up once |
