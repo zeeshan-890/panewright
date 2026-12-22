@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager, State, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::bridge::Bridge;
+use crate::local_speech::{self, Transcriber};
 use crate::speech::Microphone;
 
 /// Works in every program, so that runaway sessions can be stopped from anywhere.
@@ -80,6 +81,35 @@ async fn close(microphone: Microphone) -> Result<(), String> {
         Ok(done) => done.map_err(|error| error.to_string()),
         Err(_) => Err("Windows did not answer in time.".into()),
     }
+}
+
+/// Whether dictation can be done on this PC, without Windows' online service.
+#[tauri::command]
+async fn local_speech(transcriber: State<'_, Transcriber>) -> Result<bool, String> {
+    let installed = local_speech::installed().await;
+    if installed {
+        transcriber.open().await;
+    }
+    Ok(installed)
+}
+
+/// Lets the model on this PC go.
+#[tauri::command]
+async fn local_speech_end(transcriber: State<'_, Transcriber>) -> Result<(), String> {
+    transcriber.close().await;
+    Ok(())
+}
+
+/// Writes down one phrase. The body is the sound: 16 kHz, one channel, sixteen bits.
+#[tauri::command]
+async fn transcribe(
+    transcriber: State<'_, Transcriber>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(sound) = request.body() else {
+        return Err("No sound was sent.".into());
+    };
+    transcriber.write_down(sound.clone()).await
 }
 
 /// Opens the page of Windows' settings where online speech recognition is switched on.
@@ -167,6 +197,7 @@ pub fn run() -> tauri::Result<()> {
                 .build(),
         )
         .manage(Microphone::default())
+        .manage(Transcriber::default())
         .invoke_handler(tauri::generate_handler![
             host,
             attach,
@@ -174,6 +205,9 @@ pub fn run() -> tauri::Result<()> {
             dictate,
             dictate_stop,
             speech_settings,
+            local_speech,
+            local_speech_end,
+            transcribe,
             listen,
             notify
         ])
