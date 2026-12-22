@@ -267,6 +267,11 @@ impl Transcript {
         if let Some(output) = between(&text, "local-command-stdout") {
             return self.notice(output.trim(), false);
         }
+        // The CLI reports a finished background task in the user's name.
+        if let Some(task) = between(&text, "task-notification") {
+            let done = between(task, "status") == Some("completed");
+            return self.notice(if done { "@taskFinished" } else { "@taskFailed" }, !done);
+        }
         // Our own messages were added when they were sent, and come back as replays.
         if flag("isReplay") || flag("isSynthetic") || parent(raw).is_some() {
             return;
@@ -514,6 +519,20 @@ mod tests {
         assert!(matches!(
             bodies(&transcript).last(),
             Some(Body::Tool { output: Some(output), .. }) if output == "done"
+        ));
+    }
+
+    #[test]
+    fn a_task_report_is_not_shown_as_something_the_user_said() {
+        let mut transcript = Transcript::default();
+        let report = "<task-notification><status>completed</status></task-notification>";
+        feed(
+            &mut transcript,
+            &[json!({"type": "user", "message": {"content": [{"type": "text", "text": report}]}})],
+        );
+        assert!(matches!(
+            bodies(&transcript).last(),
+            Some(Body::Notice { text, .. }) if text == "@taskFinished"
         ));
     }
 
