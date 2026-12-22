@@ -30,6 +30,7 @@ import type { Session } from "./generated/Session";
 import type { Topic } from "./generated/Topic";
 import { Icon, IconButton, Menu, type MenuItem } from "./parts";
 import { FileIcon } from "./fileIcons";
+import { openLink } from "./Markdown";
 import { agentsIn } from "./tools";
 import { attempt, call, clock, conversations, project, setDialog, state, toast } from "./store";
 import { type Key, elapsed, plain, said, t } from "./text";
@@ -766,18 +767,22 @@ export function MessageBox(props: { session: Session }) {
       </Show>
       <For each={props.session.waiting}>
         {(message) => (
-          <div class="waiting">
-            <span class="faint">{t("next")}</span>
+          <div class="waiting" classList={{ early: message.early }}>
             <span class="target" dir="auto">
               {message.text || t("images", { n: message.images })}
             </span>
-            <IconButton
-              icon="send"
-              label={t("sendNow")}
-              onClick={() => void attempt({ call: "moveUp", session: id, message: message.id })}
-            />
-            <IconButton icon="edit" label={t("editWaiting")} onClick={() => void takeBack(message.id, true)} />
-            <IconButton icon="close" label={t("removeWaiting")} onClick={() => void takeBack(message.id, false)} />
+            <span class="queued-tag">{t(message.early ? "queuedEarly" : "queued")}</span>
+            <span class="queued-actions">
+              <IconButton icon="trash" label={t("removeWaiting")} onClick={() => void takeBack(message.id, false)} />
+              <IconButton icon="edit" label={t("editWaiting")} onClick={() => void takeBack(message.id, true)} />
+              <Show when={!message.early}>
+                <IconButton
+                  icon="send"
+                  label={t("sendNow")}
+                  onClick={() => void attempt({ call: "moveUp", session: id, message: message.id })}
+                />
+              </Show>
+            </span>
           </div>
         )}
       </For>
@@ -970,6 +975,19 @@ export function MessageBox(props: { session: Session }) {
               <Icon name="fast" />
             </Show>
           </Menu>
+          <Show when={props.session.remote}>
+            {(address) => (
+              <button
+                type="button"
+                class="icon-button remote-on"
+                title={t("remoteActive")}
+                aria-label={t("remoteActive")}
+                onClick={() => openLink(address())}
+              >
+                <Icon name="mobile" />
+              </button>
+            )}
+          </Show>
           <span class="space" />
           <Show when={cacheMinutes() > 0}>
             <span class="cache" title={t("cacheTip", { n: cacheMinutes() })}>

@@ -13,6 +13,7 @@ import {
   onMount,
   useContext,
 } from "solid-js";
+import { Portal } from "solid-js/web";
 
 import { Welcome } from "./Conversations";
 import { Markdown, openFrom } from "./Markdown";
@@ -21,7 +22,7 @@ import type { Body } from "./generated/Body";
 import type { Item } from "./generated/Item";
 import type { Session } from "./generated/Session";
 import { Icon, IconButton, Menu } from "./parts";
-import { conversations, loadEarlier, messagesOnly, session, setDialog } from "./store";
+import { attempt, call, conversations, loadEarlier, messagesOnly, session, setDialog, toast } from "./store";
 import { plain, said, t } from "./text";
 import {
   ToolInput,
@@ -51,6 +52,81 @@ function useAtWork() {
 }
 
 type Of<K extends Body["kind"]> = Extract<Body, { kind: K }>;
+
+/** A command or agent that Claude waits for can be left to go on by itself. */
+const CAN_BACKGROUND = new Set(["Bash", "PowerShell", "Agent", "Task"]);
+
+function ToBackground(props: { tool: string }) {
+  const session = useContext(Owner);
+  const [busy, setBusy] = createSignal(false);
+  const move = async () => {
+    setBusy(true);
+    const moved = await attempt<boolean>({ call: "moveToBackground", session, tool: props.tool });
+    setBusy(false);
+    if (moved === false) toast(t("notInBackground"), true);
+  };
+  return (
+    <button type="button" class="link to-background" disabled={busy()} onClick={() => void move()}>
+      <Icon name="fast" />
+      {t("runInBackground")}
+    </button>
+  );
+}
+
+const PICTURE = /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i;
+/** Pictures already fetched, newest last. A few small ones, so the memory stays low. */
+const seen = new Map<string, string>();
+
+/** A picture that Claude looked at: small in the row, large when clicked. */
+function ToolPicture(props: { path: string }) {
+  const [src, setSrc] = createSignal<string | undefined>(seen.get(props.path));
+  const [big, setBig] = createSignal(false);
+  const [actual, setActual] = createSignal(false);
+  onMount(async () => {
+    if (src() !== undefined) return;
+    const data = await call<string>({ call: "readPicture", path: props.path }).catch(() => null);
+    if (!data) return;
+    seen.set(props.path, data);
+    for (const old of seen.keys()) {
+      if (seen.size <= 8) break;
+      seen.delete(old);
+    }
+    setSrc(data);
+  });
+  const key = (event: KeyboardEvent) => event.key === "Escape" && setBig(false);
+  createEffect(() => {
+    if (!big()) return;
+    window.addEventListener("keydown", key);
+    onCleanup(() => window.removeEventListener("keydown", key));
+  });
+  return (
+    <Show when={src()}>
+      {(data) => (
+        <>
+          <button type="button" class="tool-picture" title={t("enlarge")} onClick={() => (setActual(false), setBig(true))}>
+            <img src={data()} alt={plain(props.path)} />
+          </button>
+          <Show when={big()}>
+            <Portal>
+              <div class="picture-view" role="dialog" aria-modal="true" onClick={() => setBig(false)}>
+                <img
+                  classList={{ actual: actual() }}
+                  src={data()}
+                  alt={plain(props.path)}
+                  title={t(actual() ? "fitScreen" : "actualSize")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setActual(!actual());
+                  }}
+                />
+              </div>
+            </Portal>
+          </Show>
+        </>
+      )}
+    </Show>
+  );
+}
 
 function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
   const [open, setOpen] = createSignal(false);
@@ -114,6 +190,11 @@ function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
       <Show when={command()}>
         <div class="shell">
           <pre class="cmd" dir="ltr">{plain(command())}</pre>
+          <Show when={props.body.output === null && atWork() && CAN_BACKGROUND.has(props.body.name)}>
+            <div class="shell-foot">
+              <ToBackground tool={props.body.id} />
+            </div>
+          </Show>
           <Show when={props.body.output !== null}>
             <div class="shell-foot">
               <span class="faint">{t("lines", { n: count() })}</span>
@@ -126,6 +207,20 @@ function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
             <ToolOutput text={props.body.output ?? ""} failed={props.body.failed} />
           </Show>
         </div>
+      </Show>
+      <Show when={!command() && props.body.output === null && atWork() && CAN_BACKGROUND.has(props.body.name)}>
+        <div class="agent-foot">
+          <ToBackground tool={props.body.id} />
+        </div>
+      </Show>
+      <Show when={props.body.name === "Read" && props.body.output !== null && !props.body.failed}>
+        <Show when={toolFile(input())}>
+          {(path) => (
+            <Show when={PICTURE.test(path())}>
+              <ToolPicture path={path()} />
+            </Show>
+          )}
+        </Show>
       </Show>
       <Show when={todos()}>{(list) => <Todos list={list()} />}</Show>
       <Show when={open() && !command()}>

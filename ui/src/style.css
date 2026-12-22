@@ -2063,14 +2063,44 @@ button.path {
   border-radius: 2px;
 }
 .waiting {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
   margin-bottom: 4px;
-  padding: 2px 4px 2px 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  padding: 6px 10px;
+  border: 1px dashed var(--edge);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.waiting .target {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 6em;
+  overflow-y: auto;
+}
+.waiting.early {
+  border-color: var(--link);
+}
+.queued-tag {
+  flex: none;
+  color: var(--faint);
   font-size: 12px;
+}
+.queued-actions {
+  display: none;
+  flex: none;
+  gap: 2px;
+}
+.waiting:hover .queued-tag,
+.waiting:focus-within .queued-tag {
+  display: none;
+}
+.waiting:hover .queued-actions,
+.waiting:focus-within .queued-actions {
+  display: flex;
 }
 [dir="rtl"] .waiting {
   padding: 2px 10px 2px 4px;
@@ -3942,4 +3972,61 @@ textarea.typed.suggested::placeholder {
 }
 .fold:hover {
   text-decoration: underline;
+}
+
+.to-background {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.to-background:disabled {
+  opacity: 0.5;
+}
+.agent-foot {
+  margin: 2px 0 0 22px;
+}
+.icon-button.remote-on {
+  color: var(--link);
+}
+
+.tool-picture {
+  display: block;
+  margin: 4px 0 4px 22px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--bg-soft, transparent);
+  cursor: zoom-in;
+}
+.tool-picture img {
+  display: block;
+  max-width: 220px;
+  max-height: 140px;
+  border-radius: 5px;
+}
+.picture-view {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  overflow: auto;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.75);
+  cursor: zoom-out;
+}
+.picture-view img {
+  margin: auto;
+  flex: none;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
+  cursor: zoom-in;
+}
+.picture-view img.actual {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
 }

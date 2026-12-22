@@ -623,13 +623,6 @@ export function toggleRemote(id: string) {
     toast(t(on ? "remoteOn" : "remoteOff"));
     if (on && done.url?.startsWith("https://")) await openUrl(done.url);
   };
-  if (session(id)?.remote) return void set(false);
-  setDialog({
-    kind: "confirm",
-    title: t("remoteAsk"),
-    note: t("remoteWarning"),
-    action: t("turnOn"),
-    danger: false,
-    run: () => void set(true),
-  });
+  // Asking for it is the choice; no second question.
+  void set(!session(id)?.remote);
 }

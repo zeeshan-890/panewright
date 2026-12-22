@@ -46,6 +46,7 @@ const ICONS = {
   waves: "pulse",
   file: "file",
   fast: "zap",
+  mobile: "device-mobile",
   chat: "comment",
   code: "code",
   terminal: "terminal",
