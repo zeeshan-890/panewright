@@ -21,7 +21,7 @@ import type { Body } from "./generated/Body";
 import type { Item } from "./generated/Item";
 import type { Session } from "./generated/Session";
 import { Icon, IconButton, Menu } from "./parts";
-import { conversations, loadEarlier, messagesOnly, setDialog } from "./store";
+import { conversations, loadEarlier, messagesOnly, session, setDialog } from "./store";
 import { plain, said, t } from "./text";
 import {
   ToolInput,
@@ -31,6 +31,7 @@ import {
   changeCount,
   changesOf,
   todosOf,
+  toolKind,
   toolName,
   toolFile,
   toolTarget,
@@ -40,10 +41,20 @@ import {
 /** The session whose rows are shown. */
 const Owner = createContext("");
 
+/**
+ * Only a session at work has anything still going. A call that never got its
+ * result would otherwise pulse, and repaint the window, for as long as it is shown.
+ */
+function useAtWork() {
+  const id = useContext(Owner);
+  return () => ["starting", "running", "needsYou", "background"].includes(session(id)?.phase ?? "");
+}
+
 type Of<K extends Body["kind"]> = Extract<Body, { kind: K }>;
 
 function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
   const [open, setOpen] = createSignal(false);
+  const atWork = useAtWork();
   const input = () => asInput(props.body.input);
   const todos = () => todosOf(props.body.name, input());
   const changes = createMemo(() => {
@@ -52,13 +63,17 @@ function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
   });
   const count = () => props.body.output?.split("\n").length ?? 0;
   const state = () =>
-    props.body.output === null ? "active" : props.body.failed ? "failed" : "done";
+    props.body.output === null ? (atWork() ? "active" : "") : props.body.failed ? "failed" : "done";
   // A command is read at a glance, so it stands open. Its output is asked for.
   const command = () => word(input().command);
   return (
     <div class="row tool">
       <button type="button" class="tool-head" aria-expanded={open()} onClick={() => setOpen(!open())}>
         <span class={`dot ${state()}`} />
+        <i
+          class={`icon tool-kind codicon codicon-${toolKind(props.body.name)[0]} hue-${toolKind(props.body.name)[1]}`}
+          aria-hidden="true"
+        />
         <b>{toolName(props.body.name)}</b>
         <span class="target" dir="auto">
           <Show when={toolFile(input())} fallback={toolTarget(input())}>
@@ -134,10 +149,11 @@ function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
 
 function Thinking(props: { body: Of<"thinking"> }) {
   const [open, setOpen] = createSignal(false);
+  const atWork = useAtWork();
   return (
     <div class="row thinking">
       <button type="button" class="tool-head" aria-expanded={open()} onClick={() => setOpen(!open())}>
-        <span class={`dot ${props.body.done ? "" : "active"}`} />
+        <span class={`dot ${props.body.done || !atWork() ? "" : "active"}`} />
         <span>{t(props.body.done ? "thought" : "thinking")}</span>
         <Show when={props.body.text}>
           <Icon name="chevron" />
@@ -149,6 +165,24 @@ function Thinking(props: { body: Of<"thinking"> }) {
         </div>
       </Show>
     </div>
+  );
+}
+
+/** A long message of the user is folded, so that the conversation stays easy to go through. */
+function Typed(props: { text: string }) {
+  const [open, setOpen] = createSignal(false);
+  const long = () => props.text.length > 320 || props.text.split("\n").length > 4;
+  return (
+    <>
+      <div class="typed" classList={{ folded: long() && !open(), unfolded: long() && open() }}>
+        {props.text}
+      </div>
+      <Show when={long()}>
+        <button type="button" class="fold" aria-expanded={open()} onClick={() => setOpen(!open())}>
+          {t(open() ? "showLess" : "showMore")}
+        </button>
+      </Show>
+    </>
   );
 }
 
@@ -188,7 +222,7 @@ function Row(props: { item: Item; inner: Item[] }) {
       <Match when={is("user")}>
         {(body) => (
           <div class="row user">
-            <div class="typed">{body().text}</div>
+            <Typed text={body().text} />
             <MessageMenu body={body()} />
             <Show when={body().images > 0}>
               <div class="faint">
