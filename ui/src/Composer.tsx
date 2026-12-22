@@ -29,6 +29,8 @@ import type { Profile } from "./generated/Profile";
 import type { Session } from "./generated/Session";
 import type { Topic } from "./generated/Topic";
 import { Icon, IconButton, Menu, type MenuItem } from "./parts";
+import { FileIcon } from "./fileIcons";
+import { agentsIn } from "./tools";
 import { attempt, call, clock, conversations, project, setDialog, state, toast } from "./store";
 import { type Key, elapsed, plain, said, t } from "./text";
 import { chordOf, hint, isLetter, keysOf } from "./keys";
@@ -61,6 +63,17 @@ const DICTATION = {
   listening: "dictationListening",
   finishing: "dictationFinishing",
 } as const;
+
+/**
+ * A CLI that has only just started can answer with family names alone ("Opus", "Sonnet"),
+ * and it is asked once. The full list, with versions, of any other session stands in then.
+ */
+const versioned = (models: Details["models"]) => models.some((model) => /\d/.test(model.name));
+const [fullest, setFullest] = createSignal<Details["models"]>([]);
+const modelsOf = (details: Details | null) => {
+  const own = details?.models ?? [];
+  return !own.length || versioned(own) || !fullest().length ? own : fullest();
+};
 
 function readImage(file: File): Promise<Image> {
   return new Promise((resolve, reject) => {
@@ -145,6 +158,7 @@ export function MessageBox(props: { session: Session }) {
       if (!known) break;
       if (known.models.length) {
         setDetails(known);
+        if (versioned(known.models)) setFullest(known.models);
         break;
       }
       if (tries === 0) await attempt({ call: "wake", session: id });
@@ -360,7 +374,7 @@ export function MessageBox(props: { session: Session }) {
   const page = (topic: Topic) => () => openPage(id, topic);
   const model = createMemo(() => {
     const current = props.session.model;
-    const models = details()?.models ?? [];
+    const models = modelsOf(details());
     return (
       models.find((model) => model.value === (current ?? "default")) ??
       models.find((model) => model.value !== "default" && model.resolved === current)
@@ -629,8 +643,22 @@ export function MessageBox(props: { session: Session }) {
     event.stopPropagation();
     return true;
   };
+  // The sub-agents of this conversation, and the commands that run in the background.
+  const agents = createMemo(() => agentsIn(conversations[id]?.items));
+  const activeAgents = () =>
+    Math.max(props.session.tasks.length, agents().filter((agent) => agent.state === "working").length);
+  const agentDot = () => (activeAgents() > 0 ? "active" : agents().at(-1)?.state === "failed" ? "failed" : "");
+  /** What Claude suggests saying next, shown dim in the empty box. */
+  const ghost = () =>
+    !text() && !busy() && !dictation() && menu() === null && !hidden() ? props.session.suggestion ?? undefined : undefined;
   const key = (event: KeyboardEvent) => {
-    if (event.isComposing || listKey(event) || dictationKey(event)) return;
+    if (event.isComposing) return;
+    const suggested = ghost();
+    if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && suggested) {
+      event.preventDefault();
+      return compose(suggested);
+    }
+    if (listKey(event) || dictationKey(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -666,6 +694,14 @@ export function MessageBox(props: { session: Session }) {
     });
   });
 
+  /** `claude-sonnet-5-5` reads as "Sonnet 5.5". A name of another shape is shown as it is. */
+  const version = (full: string) => {
+    const known = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/.exec(full);
+    if (!known) return full || undefined;
+    const [, family = "", major = "", minor, long] = known;
+    const name = family.charAt(0).toUpperCase() + family.slice(1);
+    return `${name} ${minor ? `${major}.${minor}` : major}${long ? " (1M)" : ""}`;
+  };
   const modelItems = (): MenuItem[] => {
     const known = details();
     if (!known) return [];
@@ -674,8 +710,10 @@ export function MessageBox(props: { session: Session }) {
     const problem = fastProblem();
     return [
       { heading: true, label: t("model") },
-      ...known.models.map((option) => ({
+      ...modelsOf(known).map((option) => ({
         label: option.name || option.value,
+        // Most names say the version. The ones that do not get it underneath.
+        note: /\d/.test(option.name) ? undefined : version(option.resolved),
         checked: option === model(),
         run: () => void attempt({ call: "setModel", session: id, model: option.value }),
       })),
@@ -736,7 +774,7 @@ export function MessageBox(props: { session: Session }) {
             <IconButton
               icon="send"
               label={t("sendNow")}
-              onClick={() => void attempt({ call: "sendNow", session: id, message: message.id })}
+              onClick={() => void attempt({ call: "moveUp", session: id, message: message.id })}
             />
             <IconButton icon="edit" label={t("editWaiting")} onClick={() => void takeBack(message.id, true)} />
             <IconButton icon="close" label={t("removeWaiting")} onClick={() => void takeBack(message.id, false)} />
@@ -809,7 +847,7 @@ export function MessageBox(props: { session: Session }) {
             <For each={files()}>
               {(path) => (
                 <span class="chip" title={path}>
-                  <Icon name="file" />
+                  <FileIcon path={path} />
                   <span class="target" dir="ltr">
                     {baseName(path)}
                   </span>
@@ -855,8 +893,10 @@ export function MessageBox(props: { session: Session }) {
           ref={box}
           class="typed"
           rows="1"
-          placeholder={t(busy() ? "messageQueue" : "message")}
+          placeholder={ghost() ?? t(busy() ? "messageQueue" : "message")}
+          classList={{ suggested: !!ghost() }}
           aria-label={t("message")}
+          aria-description={ghost() ? t("suggestionTip") : undefined}
           value={text()}
           onInput={(event) => {
             // Typing takes over. What has been written stays.
@@ -868,6 +908,11 @@ export function MessageBox(props: { session: Session }) {
           onClick={moved}
           onPaste={(event) => void paste(event)}
         />
+        <Show when={ghost()}>
+          <kbd class="tab-hint" title={t("suggestionTip")}>
+            Tab
+          </kbd>
+        </Show>
         <div class="box-bar">
           <Menu
             label={t("add")}
@@ -896,16 +941,18 @@ export function MessageBox(props: { session: Session }) {
               <Ring percent={props.session.context ?? 0} />
             </button>
           </Show>
-          <Show when={props.session.tasks.length}>
+          <Show when={props.session.tasks.length || agents().length}>
             <button
               type="button"
               class="pick tasks"
               title={t("tasksTip")}
               onClick={() => setDialog({ kind: "tasks", session: id })}
             >
-              <span class="dot active" />
+              <span class={`dot ${agentDot()}`} />
               {t("tasks")}
-              <span class="count">{props.session.tasks.length}</span>
+              <Show when={activeAgents() > 0}>
+                <span class="count">{activeAgents()}</span>
+              </Show>
             </button>
           </Show>
           <Menu
