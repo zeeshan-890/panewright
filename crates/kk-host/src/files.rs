@@ -80,6 +80,10 @@ impl Host {
         .await
     }
 
+    pub async fn read_picture(&self, path: String) -> Result<Value, String> {
+        work(move || kk_files::picture(Path::new(&path))).await
+    }
+
     pub async fn write_file(
         &self,
         project: &str,

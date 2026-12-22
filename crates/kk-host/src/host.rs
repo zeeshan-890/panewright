@@ -291,6 +291,9 @@ impl Host {
                 Ok(Value::Null)
             }
             Call::TakeBack { session, message } => self.take_back(&session, message).await,
+            Call::MoveToBackground { session, tool } => {
+                self.move_to_background(&session, &tool).await
+            }
             Call::MoveUp { session, message } => {
                 self.tell(&session, Command::MoveUp(message)).await
             }
@@ -306,6 +309,7 @@ impl Host {
             Call::FindFiles { project, text } => self.find_files(&project, text).await,
             Call::ListFolder { project, folder } => self.list_folder(&project, folder).await,
             Call::ReadFile { project, path } => self.read_file(&project, path).await,
+            Call::ReadPicture { path } => self.read_picture(path).await,
             Call::WriteFile { project, path, saving } => {
                 self.write_file(&project, path, saving).await
             }

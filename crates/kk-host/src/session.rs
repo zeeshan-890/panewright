@@ -105,6 +105,7 @@ struct Outgoing {
     text: String,
     images: u32,
     content: Value,
+    early: bool,
 }
 
 pub struct Actor {
@@ -454,7 +455,7 @@ impl Actor {
         let count = images.len() as u32;
         let content = Value::Array(content);
         let id = uuid::Uuid::new_v4().to_string();
-        let message = Outgoing { id, text, images: count, content };
+        let message = Outgoing { id, text, images: count, content, early: false };
         self.save();
         let ready = self.live.as_ref().is_some_and(|live| live.ready) && !self.closing;
         if ready && self.working() {
@@ -500,6 +501,7 @@ impl Actor {
         };
         // A new id: the old one was reported as cancelled and must not be reused.
         message.id = uuid::Uuid::new_v4().to_string();
+        message.early = true;
         let sent = live.handle.send(&message.id, message.content.clone()).await;
         self.waiting.insert(position.min(self.waiting.len()), message);
         sent.map_err(|error| error.to_string())
@@ -1049,6 +1051,7 @@ impl Actor {
                     id: message.id.clone(),
                     text: message.text.chars().take(500).collect(),
                     images: message.images,
+                    early: message.early,
                 })
                 .collect(),
             tasks: self.tasks.clone(),

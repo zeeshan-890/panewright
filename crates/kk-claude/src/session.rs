@@ -260,6 +260,14 @@ impl SessionHandle {
         self.write(outgoing::user_message(id, content)).await
     }
 
+    /// Lets a tool call that Claude waits for go on in the background instead. False if there
+    /// was nothing to move: it had finished, or already ran in the background.
+    pub async fn move_to_background(&self, tool_use_id: &str) -> Result<bool, SessionError> {
+        let fields = json!({ "tool_use_id": tool_use_id });
+        let answer = self.request("background_tasks", fields, Duration::from_secs(10)).await?;
+        Ok(answer.get("backgrounded").and_then(Value::as_bool).unwrap_or(true))
+    }
+
     /// Sends a message that Claude reads when the running turn has ended, not before.
     pub async fn send_later(&self, id: &str, content: Value) -> Result<(), SessionError> {
         self.write(outgoing::user_message_later(id, content)).await

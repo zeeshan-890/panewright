@@ -51,6 +51,7 @@ fn is_slow(call: &Call) -> bool {
             | Call::FindFiles { .. }
             | Call::ListFolder { .. }
             | Call::ReadFile { .. }
+            | Call::ReadPicture { .. }
             | Call::CreatePath { .. }
             | Call::RenamePath { .. }
             | Call::DeletePath { .. }
@@ -59,6 +60,7 @@ fn is_slow(call: &Call) -> bool {
             | Call::ReviewBefore { .. }
             | Call::SetFast { .. }
             | Call::TakeBack { .. }
+            | Call::MoveToBackground { .. }
             | Call::CloseSession { .. }
             | Call::RemoveProject { .. }
             | Call::GitStatus { .. }

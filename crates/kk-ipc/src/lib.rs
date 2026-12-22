@@ -194,6 +194,12 @@ pub enum Call {
         session: String,
         message: String,
     },
+    /// Lets a running command or agent of Claude go on in the background, so that Claude need
+    /// not wait for it. Returns false if there was nothing to move.
+    MoveToBackground {
+        session: String,
+        tool: String,
+    },
     /// Moves a waiting message up: Claude reads it at its next step, and the step under way is
     /// not stopped. Without this a waiting message is read when the turn has ended.
     MoveUp {
@@ -241,6 +247,10 @@ pub enum Call {
     /// Returns `FileText`.
     ReadFile {
         project: String,
+        path: String,
+    },
+    /// Returns a data address for the picture at a full path, for a file that Claude looked at.
+    ReadPicture {
         path: String,
     },
     /// Returns the new version, or null if the file was changed by others. Then nothing is saved.
@@ -809,6 +819,8 @@ pub struct Queued {
     pub id: String,
     pub text: String,
     pub images: u32,
+    /// Already moved up: Claude reads it at its next step.
+    pub early: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -84,6 +84,12 @@ impl Host {
 
     // ----- waiting messages -----
 
+    pub async fn move_to_background(&self, session: &str, tool: &str) -> Result<Value, String> {
+        let handle = self.borrow(session).await?;
+        let moved = handle.move_to_background(tool).await.map_err(|error| error.to_string())?;
+        Ok(Value::Bool(moved))
+    }
+
     pub async fn take_back(&self, session: &str, message: String) -> Result<Value, String> {
         // Asked first, because the CLI can report the removal before it answers.
         let text = self.tell(session, Command::Waiting(message.clone())).await?;
