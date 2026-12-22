@@ -33,7 +33,7 @@ import {
 import type { Project } from "./generated/Project";
 import type { Session } from "./generated/Session";
 import { FilesView, OpenFile, SearchView } from "./Explorer";
-import { PageDialog, RenameDialog, RewindDialog, RewindPicker, TasksDialog } from "./Pages";
+import { PageDialog, ProjectTheme, RenameDialog, RewindDialog, RewindPicker, TasksDialog } from "./Pages";
 import { BranchPicker, GitView, PullRequestDialog, TextDialog, onShowGit } from "./GitView";
 import { type View, treeProject, view } from "./files";
 import { ProblemCount, ProblemsView, PlacesDialog } from "./Problems";
@@ -81,7 +81,12 @@ import {
   setNotifications,
   setToasts,
   shownProjects,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  saveLayout,
+  setSidebarWidth,
   sidebar,
+  sidebarWidth,
   state,
   theme,
   toasts,
@@ -202,8 +207,36 @@ function SessionRow(props: { session: Session }) {
 }
 
 function Sidebar() {
+  const pull = (event: PointerEvent) => {
+    const bar = event.currentTarget as HTMLElement;
+    const left = bar.parentElement?.getBoundingClientRect().left ?? 0;
+    bar.setPointerCapture(event.pointerId);
+    const move = (at: PointerEvent) =>
+      setSidebarWidth(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(at.clientX - left))));
+    const stop = () => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", stop);
+      bar.removeEventListener("pointercancel", stop);
+      saveLayout();
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", stop);
+    bar.addEventListener("pointercancel", stop);
+    event.preventDefault();
+  };
   return (
-    <div class="sidebar">
+    <div class="sidebar" style={{ width: `${sidebarWidth()}px` }}>
+      <div
+        class="side-sash"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("resizeSidebar")}
+        onPointerDown={pull}
+        onDblClick={() => {
+          setSidebarWidth(240);
+          saveLayout();
+        }}
+      />
       <Switch>
         <Match when={view() === "projects"}>
           <Projects />
@@ -252,6 +285,7 @@ function Projects() {
         checked: project.languages,
         run: () => void setLanguages(project.id, !project.languages),
       },
+      { label: `${t("themeForProject")}…`, run: () => setDialog({ kind: "projectTheme", project: project.id }) },
       { label: t("notifications"), checked: loud, run: () => setNotifications(project.id, !loud) },
     ];
     if (owner) {
@@ -464,6 +498,9 @@ function Dialogs() {
           </Match>
           <Match when={open.kind === "page" && open}>
             {(open) => <PageDialog session={open().session} topic={open().topic} onDone={done(open())} />}
+          </Match>
+          <Match when={open.kind === "projectTheme" && open}>
+            {(open) => <ProjectTheme project={open().project} onDone={done(open())} />}
           </Match>
           <Match when={open.kind === "tasks" && open}>
             {(open) => <TasksDialog session={open().session} onDone={done(open())} />}
