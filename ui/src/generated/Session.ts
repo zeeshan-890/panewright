@@ -36,7 +36,11 @@ cacheUntil: number | null, memoryMb: number, pinned: boolean, draft: string,
 /**
  * The end of Claude's last answer.
  */
-summary: string | null, error: string | null, 
+summary: string | null, 
+/**
+ * What Claude suggests the user says next. Offered in the empty message box.
+ */
+suggestion: string | null, error: string | null, 
 /**
  * Counts finished turns, so the window can mark sessions as unread.
  */

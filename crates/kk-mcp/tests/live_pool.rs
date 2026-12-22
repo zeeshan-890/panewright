@@ -41,6 +41,7 @@ async fn open(
         effort: None,
         chrome: false,
         claimed_mcp: claims.keys().cloned().collect(),
+        suggestions: false,
         save_transcript: false,
     };
     let (session, mut events) = start(&launch).unwrap();

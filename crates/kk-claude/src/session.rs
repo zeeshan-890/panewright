@@ -59,6 +59,8 @@ pub struct Launch {
     pub chrome: bool,
     /// Exact names of MCP servers the host serves itself. See PROTOCOL.md section 6.
     pub claimed_mcp: Vec<String>,
+    /// Asks the CLI to suggest the user's next message after each answer. It costs a small request each time.
+    pub suggestions: bool,
     /// False only in tests, which must not leave transcripts behind.
     pub save_transcript: bool,
 }
@@ -176,6 +178,7 @@ pub struct SessionHandle {
     job: Arc<Job>,
     ended: watch::Receiver<bool>,
     claimed_mcp: Arc<[String]>,
+    suggestions: bool,
 }
 
 /// Starts the CLI. The receiver must be read continuously, because a full queue pauses the CLI.
@@ -212,6 +215,7 @@ pub fn start(launch: &Launch) -> Result<(SessionHandle, mpsc::Receiver<Event>), 
         job: Arc::new(started.job),
         ended,
         claimed_mcp: launch.claimed_mcp.clone().into(),
+        suggestions: launch.suggestions,
     };
     Ok((handle, receiver))
 }
@@ -219,7 +223,7 @@ pub fn start(launch: &Launch) -> Result<(SessionHandle, mpsc::Receiver<Event>), 
 impl SessionHandle {
     /// The first request of every session. Returns commands, models, account and capabilities.
     pub async fn initialize(&self) -> Result<Value, SessionError> {
-        let fields = json!({"hooks": {}, "sdkMcpServers": &*self.claimed_mcp});
+        let fields = json!({"hooks": {}, "sdkMcpServers": &*self.claimed_mcp, "promptSuggestions": self.suggestions});
         self.request("initialize", fields, Duration::from_secs(60)).await
     }
 
@@ -256,17 +260,16 @@ impl SessionHandle {
         self.write(outgoing::user_message(id, content)).await
     }
 
+    /// Sends a message that Claude reads when the running turn has ended, not before.
+    pub async fn send_later(&self, id: &str, content: Value) -> Result<(), SessionError> {
+        self.write(outgoing::user_message_later(id, content)).await
+    }
+
     /// Removes a message that Claude has not read yet. False if it was too late.
     pub async fn take_back(&self, id: &str) -> Result<bool, SessionError> {
         let fields = json!({ "message_uuid": id });
         let answer = self.request("cancel_async_message", fields, Duration::from_secs(10)).await?;
         Ok(answer.get("cancelled").and_then(Value::as_bool) == Some(true))
-    }
-
-    /// Interrupts the turn so that Claude reads this waiting message now.
-    pub async fn send_now(&self, id: &str) -> Result<(), SessionError> {
-        let fields = json!({"send_now": true, "message_uuid": id});
-        self.request("interrupt", fields, Duration::from_secs(10)).await.map(drop)
     }
 
     /// Restores files to how they were before a message, or only says what would change.

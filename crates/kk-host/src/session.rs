@@ -16,6 +16,8 @@ use tokio::sync::{mpsc, oneshot};
 use crate::host::{Host, Prepared, now_ms};
 
 const MAX_QUEUED: usize = 20;
+/// Longest suggested message that is kept.
+const MAX_SUGGESTION: usize = 300;
 const STOP_GRACE: Duration = Duration::from_secs(3);
 
 /// Tools that leave something running or scheduled which the CLI may not report as a background
@@ -52,7 +54,8 @@ pub enum Command {
     Waiting(String),
     /// Removes a message from the waiting list.
     Taken(String),
-    SendNow(String),
+    /// Makes a waiting message be read at the next step, without stopping the one under way.
+    MoveUp(String),
     /// The address of the session while Remote Control is on.
     Remote(Option<String>),
     /// Gives access to the running process, and starts it first if needed.
@@ -143,6 +146,7 @@ pub struct Actor {
     approvals: Vec<Waiting>,
     activity: Option<String>,
     summary: Option<String>,
+    suggestion: Option<String>,
     error: Option<String>,
     turns: u32,
     memory_mb: u32,
@@ -190,6 +194,7 @@ pub fn spawn(host: Arc<Host>, pane: SavedPane) -> mpsc::Sender<Message> {
         approvals: Vec::new(),
         activity: None,
         summary: None,
+        suggestion: None,
         error: None,
         turns: 0,
         memory_mb: 0,
@@ -263,10 +268,7 @@ impl Actor {
                 self.background(|handle| async move { handle.interrupt().await });
                 Ok(())
             }
-            Command::SendNow(id) => {
-                self.background(|handle| async move { handle.send_now(&id).await });
-                Ok(())
-            }
+            Command::MoveUp(id) => self.move_up(&id).await,
             Command::Rename(title) => {
                 self.title = title.trim().chars().take(200).collect();
                 let title = self.title.clone();
@@ -448,6 +450,7 @@ impl Actor {
             self.title = text.trim().lines().next().unwrap_or_default().chars().take(60).collect();
         }
         self.draft.clear();
+        self.suggestion = None;
         let count = images.len() as u32;
         let content = Value::Array(content);
         let id = uuid::Uuid::new_v4().to_string();
@@ -455,9 +458,10 @@ impl Actor {
         self.save();
         let ready = self.live.as_ref().is_some_and(|live| live.ready) && !self.closing;
         if ready && self.working() {
-            // The CLI queues it. It can be taken back until Claude reads it.
+            // The CLI queues it for the end of the turn. It can be taken back until Claude
+            // reads it, or moved up.
             let live = self.live.as_mut().ok_or("The session has ended.")?;
-            let sent = live.handle.send(&message.id, message.content.clone()).await;
+            let sent = live.handle.send_later(&message.id, message.content.clone()).await;
             sent.map_err(|error| error.to_string())?;
             self.waiting.push(message);
             return Ok(());
@@ -476,6 +480,29 @@ impl Actor {
         self.host.board.transcript(&self.id, |transcript| {
             transcript.user(&message.id, &message.text, message.images);
         });
+    }
+
+    /// The CLI has no way to move a message up without stopping the turn, so it is taken back
+    /// and sent again without a priority, which Claude reads at its next step.
+    async fn move_up(&mut self, id: &str) -> Result<(), String> {
+        let Some(position) = self.waiting.iter().position(|message| message.id == id) else {
+            return Ok(());
+        };
+        let live = self.live.as_ref().ok_or("The session has ended.")?;
+        // False if Claude read it meanwhile, and then nothing is left to do.
+        if !live.handle.take_back(id).await.map_err(|error| error.to_string())? {
+            return Ok(());
+        }
+        // Events are read between commands, so the entry is still where it was.
+        let Some(mut message) = (position < self.waiting.len()).then(|| self.waiting.remove(position))
+        else {
+            return Ok(());
+        };
+        // A new id: the old one was reported as cancelled and must not be reused.
+        message.id = uuid::Uuid::new_v4().to_string();
+        let sent = live.handle.send(&message.id, message.content.clone()).await;
+        self.waiting.insert(position.min(self.waiting.len()), message);
+        sent.map_err(|error| error.to_string())
     }
 
     /// A waiting message was read or dropped.
@@ -534,6 +561,7 @@ impl Actor {
             effort: self.effort.clone(),
             chrome: self.chrome,
             claimed_mcp: claimed,
+            suggestions: true,
             save_transcript: true,
         };
         let (handle, events) = start(&launch).map_err(|error| error.to_string())?;
@@ -686,6 +714,14 @@ impl Actor {
                 }
                 _ => {}
             }
+        }
+        // Model output is untrusted. It is only ever shown as plain text, and kept short.
+        if let Incoming::Unknown(raw) = &message
+            && raw.get("type").and_then(Value::as_str) == Some("prompt_suggestion")
+        {
+            let text = raw.get("suggestion").and_then(Value::as_str).unwrap_or_default();
+            let text: String = text.trim().chars().take(MAX_SUGGESTION).collect();
+            self.suggestion = (!text.is_empty()).then_some(text);
         }
         if let Incoming::Unknown(raw) = &message
             && let Some(windows) = raw.pointer("/rate_limit_info/unifiedWindows")
@@ -1022,6 +1058,7 @@ impl Actor {
             pinned: self.pinned,
             draft: self.draft.clone(),
             summary: self.summary.clone(),
+            suggestion: self.suggestion.clone(),
             error: self.error.clone(),
             turns: self.turns,
         });

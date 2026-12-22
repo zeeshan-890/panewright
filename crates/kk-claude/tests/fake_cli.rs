@@ -22,6 +22,7 @@ fn run(script: &str) -> (SessionHandle, Receiver<Event>) {
         effort: None,
         chrome: false,
         claimed_mcp: Vec::new(),
+        suggestions: false,
         save_transcript: false,
     })
     .expect("start")

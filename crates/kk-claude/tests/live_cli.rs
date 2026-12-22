@@ -26,6 +26,7 @@ async fn status_with(claimed_mcp: Vec<String>) -> (Value, kk_platform::JobStats)
         effort: None,
         chrome: false,
         claimed_mcp,
+        suggestions: false,
         save_transcript: false,
     };
     let (session, mut events) = start(&launch).expect("start");

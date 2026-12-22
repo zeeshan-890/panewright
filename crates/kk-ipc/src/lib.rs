@@ -194,8 +194,9 @@ pub enum Call {
         session: String,
         message: String,
     },
-    /// Interrupts the current turn and sends a waiting message at once.
-    SendNow {
+    /// Moves a waiting message up: Claude reads it at its next step, and the step under way is
+    /// not stopped. Without this a waiting message is read when the turn has ended.
+    MoveUp {
         session: String,
         message: String,
     },
@@ -628,6 +629,8 @@ pub struct Session {
     pub draft: String,
     /// The end of Claude's last answer.
     pub summary: Option<String>,
+    /// What Claude suggests the user says next. Offered in the empty message box.
+    pub suggestion: Option<String>,
     pub error: Option<String>,
     /// Counts finished turns, so the window can mark sessions as unread.
     pub turns: u32,

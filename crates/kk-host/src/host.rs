@@ -7,8 +7,8 @@ use kk_claude::{CliBinary, Event, Launch, PermissionMode, SessionHandle, history
 use kk_dap::Debuggers;
 use kk_files::{Backups, Reviews};
 use kk_ipc::{
-    ActionFilter, Breakpoint, Call, DebugPhase, DesktopUse, HistoryPage, PauseOn, Phase, Profile, Project,
-    SavedSession, Sharing, State,
+    ActionFilter, Breakpoint, Call, DebugPhase, DesktopUse, HistoryPage, PauseOn, Phase, Profile,
+    Project, SavedSession, Sharing, State,
 };
 use kk_lsp::Languages;
 use kk_mcp::desktop::Desktop;
@@ -291,8 +291,8 @@ impl Host {
                 Ok(Value::Null)
             }
             Call::TakeBack { session, message } => self.take_back(&session, message).await,
-            Call::SendNow { session, message } => {
-                self.tell(&session, Command::SendNow(message)).await
+            Call::MoveUp { session, message } => {
+                self.tell(&session, Command::MoveUp(message)).await
             }
             Call::PreviewRewind { session, message } => {
                 self.preview_rewind(&session, &message).await
@@ -828,6 +828,7 @@ impl Host {
                 effort: None,
                 chrome: false,
                 claimed_mcp: servers.keys().cloned().collect(),
+                suggestions: false,
                 save_transcript: false,
             };
             let (handle, mut events) = start(&launch).map_err(|error| error.to_string())?;

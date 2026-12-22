@@ -172,6 +172,13 @@ pub mod outgoing {
         json!({"type": "user", "uuid": uuid, "parent_tool_use_id": null,
                "message": {"role": "user", "content": content}})
     }
+
+    /// Like `user_message`, but Claude reads it only after the turn that is running has ended.
+    /// Without a priority it is read at the next step of that turn; `now` would stop the turn.
+    pub fn user_message_later(uuid: &str, content: Value) -> Value {
+        json!({"type": "user", "uuid": uuid, "parent_tool_use_id": null, "priority": "later",
+               "message": {"role": "user", "content": content}})
+    }
 }
 
 #[cfg(test)]

@@ -61,7 +61,7 @@ MCP server states in `mcp_status` include `connected`, `pending`, `failed`, `nee
 
 File rewind needs `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true` in the CLI's environment.
 
-A sent message carries our own `uuid`. The CLI reports its fate as `command_lifecycle` with `command_uuid` and a state: `queued`, `started`, `completed`, `cancelled`, `discarded` or `refused`. `interrupt` with `send_now: true` and `message_uuid` sends a queued message at once.
+A sent message carries our own `uuid`. The CLI reports its fate as `command_lifecycle` with `command_uuid` and a state: `queued`, `started`, `completed`, `cancelled`, `discarded` or `refused`. `interrupt` with `send_now: true` and `message_uuid` stops the running turn and sends a queued message at once, which Karkhana does not use. A user message with `priority: "later"` is read when the running turn ends; without a priority it is read at the next step of that turn. So Karkhana sends messages typed during a turn with `later`, and moves one up by `cancel_async_message` and sending it again without a priority, under a new uuid.
 
 Background tasks marked `ambient: true` belong to the CLI itself. Do not count or show them.
 

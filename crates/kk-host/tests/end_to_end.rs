@@ -285,7 +285,11 @@ async fn messages_wait_and_can_be_taken_back() {
     assert!(window.call(back).await.unwrap().is_null(), "taken back twice");
 
     let message = window.session().waiting.last().unwrap().id.clone();
-    window.call(Call::SendNow { session: session.clone(), message }).await.unwrap();
+    window.call(Call::MoveUp { session: session.clone(), message: message.clone() }).await.unwrap();
+    // The slow step goes on; only the message is sent again, under a new id.
+    window
+        .until("moved", |w| w.session().waiting.last().is_some_and(|moved| moved.id != message))
+        .await;
     window.until("both answers", |w| w.session().turns == 2).await;
     let expected = ["user: second", "claude: You said: second"];
     window.until("the rows", |w| w.texts().get(2..).is_some_and(|rows| rows == expected)).await;
