@@ -47,6 +47,7 @@ import {
   panes,
   project,
   projectOf,
+  projectThemes,
   root,
   saveLayout,
   session,
@@ -261,7 +262,8 @@ function FixedTab(props: { leaf: tree.Leaf; tool: tree.Tool }) {
           type="button"
           role="tab"
           aria-selected={shown()}
-          title={title()}
+          title={title() ? `${t(about().label)}: ${title()}` : t(about().label)}
+          aria-label={t(about().label)}
           onClick={choose}
           onDblClick={(event) => {
             event.stopPropagation();
@@ -271,12 +273,6 @@ function FixedTab(props: { leaf: tree.Leaf; tool: tree.Tool }) {
         >
           <Show when={own()} fallback={<Icon name={about().icon} />}>
             <Mark session={own()} />
-          </Show>
-          <span>{t(about().label)}</span>
-          <Show when={title()}>
-            <span class="strip-name faint" dir="auto">
-              {title()}
-            </span>
           </Show>
         </button>
         <IconButton icon="close" label={t("hideTab")} onClick={hide} />
@@ -588,6 +584,7 @@ function Pane(props: { id: string; rect: tree.Rect | undefined }) {
       class="pane"
       classList={{ active: active() && panes().length > 1, away: !!zoomed() && zoomed() !== props.id }}
       data-pane={props.id}
+      data-theme={owner() && projectThemes()[owner()!.id] !== undefined && projectThemes()[owner()!.id] !== "system" ? projectThemes()[owner()!.id] : undefined}
       aria-label={label()}
       style={{
         "inset-inline-start": `${zoomed() === props.id ? 0 : props.rect?.x}%`,
@@ -598,7 +595,9 @@ function Pane(props: { id: string; rect: tree.Rect | undefined }) {
       onFocusIn={() => focusPane(props.id, false)}
       onPointerDown={() => focusPane(props.id, false)}
     >
+      {/* The name of the project has a row of its own, so the tabs below keep their room. */}
       <header
+        class="pane-namebar"
         onPointerDown={(event) =>
           startDrag(event, { pane: props.id, contents: leaf() ?? {} }, owner()?.name ?? label())
         }
@@ -612,11 +611,19 @@ function Pane(props: { id: string; rect: tree.Rect | undefined }) {
             <span class="full-mark">{t("full")}</span>
           </Show>
         </div>
-        <Show when={owner() && leaf()}>{(leaf) => <Tabs leaf={leaf()} />}</Show>
         <span class="space" />
         <Show when={shown()?.memoryMb}>
           <span class="faint">{memory(shown()?.memoryMb ?? 0)}</span>
         </Show>
+      </header>
+      <header
+        onPointerDown={(event) =>
+          startDrag(event, { pane: props.id, contents: leaf() ?? {} }, owner()?.name ?? label())
+        }
+        onDblClick={() => panes().length > 1 && toggleZoom(props.id)}
+      >
+        <Show when={owner() && leaf()}>{(leaf) => <Tabs leaf={leaf()} />}</Show>
+        <span class="space" />
         <Show when={leaf()}>{(leaf) => <PaneActions leaf={leaf()} session={shown()} />}</Show>
       </header>
       <Show when={leaf()}>{(leaf) => <Body leaf={leaf()} />}</Show>
