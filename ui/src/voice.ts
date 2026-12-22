@@ -1,9 +1,11 @@
-// Talking with Claude: Windows writes down what is said, and a Windows voice reads answers aloud.
+// Talking with Claude: speech is written down by the model on this PC, or by Windows without it,
+// and a Windows voice reads answers aloud.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createSignal } from "solid-js";
 
 import { voiceCommands } from "./commands";
 import type { Dictated } from "./generated/Dictated";
+import { type Recorder, record } from "./recorder";
 import { toast } from "./store";
 import { t } from "./text";
 
@@ -28,11 +30,86 @@ const FINISH_LIMIT = 12_000;
 let round = 0;
 let finishing: ReturnType<typeof setTimeout> | undefined;
 
+/** The microphone, while the model on this PC is writing down. */
+let recorder: Recorder | null = null;
+/** Phrases that are being written down, one after another. */
+let writing: Promise<void> = Promise.resolve();
+
+/** Dictation stops after this long without a word, or after five minutes in all. */
+const SILENT_LIMIT = 30_000;
+const TOTAL_LIMIT = 5 * 60_000;
+let total: ReturnType<typeof setTimeout> | undefined;
+
 /** Forgets the current dictation. Nothing more is written after this. */
 function forget() {
   round++;
+  clearTimeout(total);
+  recorder?.stop(false);
+  recorder = null;
+  void invoke("local_speech_end").catch(() => {});
   clearTimeout(finishing);
   setDictating(null);
+}
+
+/** Records here and has the model on this PC write down each phrase while it is said. */
+async function dictateHere(session: string, write: (words: string) => void) {
+  const mine = round;
+  let said = "";
+  writing = Promise.resolve();
+  /** Counts finished phrases, so a late guess of one is not written over its final words. */
+  let finished = 0;
+  let guessing = false;
+  const hear = async (sound: Uint8Array) => {
+    if (mine !== round) return null;
+    try {
+      return await invoke<string>("transcribe", sound);
+    } catch (error) {
+      if (mine === round) {
+        forget();
+        toast(`${t("voiceFailed")} ${String(error)}`, true);
+      }
+      return null;
+    }
+  };
+  const phrase = (sound: Uint8Array, done: boolean) => {
+    if (done) {
+      finished++;
+      writing = writing.then(async () => {
+        const text = await hear(sound);
+        if (mine !== round || !text) return;
+        said = [said, text].filter(Boolean).join(" ");
+        write(said);
+      });
+    } else if (!guessing) {
+      // One guess at a time. The next one has more of the sentence anyway.
+      guessing = true;
+      const during = finished;
+      writing = writing.then(async () => {
+        const text = during === finished ? await hear(sound) : null;
+        guessing = false;
+        if (mine === round && during === finished && text) write([said, text].filter(Boolean).join(" "));
+      });
+    }
+  };
+  try {
+    const opened = await record(
+      phrase,
+      () => {
+        if (mine !== round) return;
+        toast(t("dictation_silence"));
+        stopDictation();
+      },
+      SILENT_LIMIT,
+    );
+    if (mine !== round) return opened.stop(false);
+    recorder = opened;
+    total = setTimeout(stopDictation, TOTAL_LIMIT);
+    setDictating({ session, stage: "listening" });
+  } catch (error) {
+    if (mine !== round) return;
+    forget();
+    toast(`${t("voiceFailed")} ${String(error)}`, true);
+  }
 }
 
 /** Writes what is said into `write`, which gets everything said so far each time. */
@@ -61,6 +138,11 @@ export async function startDictation(session: string, write: (words: string) => 
     }
   };
   setDictating({ session, stage: "starting" });
+  if (await invoke<boolean>("local_speech").catch(() => false)) {
+    if (mine === round) await dictateHere(session, write);
+    return;
+  }
+  if (mine !== round) return;
   try {
     await invoke("dictate", { channel });
   } catch (error) {
@@ -78,6 +160,15 @@ export function stopDictation() {
   const now = dictating();
   if (!now || now.stage === "finishing") return;
   setDictating({ ...now, stage: "finishing" });
+  if (recorder) {
+    const mine = round;
+    clearTimeout(total);
+    recorder.stop(true);
+    recorder = null;
+    // Each phrase has its own time limit, so this ends.
+    void writing.then(() => mine === round && forget());
+    return;
+  }
   finishing = setTimeout(forget, FINISH_LIMIT);
   void close();
 }
