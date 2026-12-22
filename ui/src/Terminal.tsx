@@ -22,7 +22,7 @@ import type { Shell } from "./generated/Shell";
 import type { Terminal } from "./generated/Terminal";
 import type { Leaf } from "./layout";
 import { Icon, IconButton, Menu } from "./parts";
-import { call, focused, isDark, panes, projectOf, state, theme } from "./store";
+import { type Theme, call, focused, isDark, panes, projectOf, state, themeFor } from "./store";
 import {
   type Piece,
   answers,
@@ -89,10 +89,18 @@ const LIGHT: ITheme = {
   brightWhite: "#a5a5a5",
 };
 
+/** The side colour of the themes that have their own. */
+const SIDE: Partial<Record<Theme, string>> = {
+  warm: "#1b1a18", paper: "#f3f1ea", midnight: "#0a111a", graphite: "#242424", nord: "#272c36",
+  solarized: "#00252e", forest: "#141b19", dracula: "#21222c", monokai: "#1e1f1c", plum: "#1e1623",
+  onedark: "#21252b", tokyo: "#16161e", mocha: "#181825", gruvbox: "#1d2021", rosepine: "#131220", ayu: "#191e2a",
+  dimmed: "#1c2128",
+};
+
 /** The terminal stands on the side colour of the theme in use. */
-function colors(): ITheme {
-  const base = isDark() ? DARK : LIGHT;
-  const side = theme() === "warm" ? "#1b1a18" : theme() === "paper" ? "#f3f1ea" : base.background;
+function colors(project?: string): ITheme {
+  const base = isDark(project) ? DARK : LIGHT;
+  const side = SIDE[themeFor(project)] ?? base.background;
   return { ...base, background: side, cursorAccent: side };
 }
 
@@ -217,7 +225,7 @@ function Screen(props: { id: number; project: string; label: string; onReady: (h
       allowProposedApi: true,
       cursorBlink: true,
       scrollback: 5000,
-      theme: colors(),
+      theme: colors(props.project),
       minimumContrastRatio: 4.5,
       rightClickSelectsWord: false,
       screenReaderMode: false,
@@ -313,7 +321,7 @@ function Screen(props: { id: number; project: string; label: string; onReady: (h
     };
     part?.addEventListener("files", dropped);
     props.onReady({ text: () => lastOutput(xterm), focus: () => xterm.focus() });
-    createEffect(() => (xterm.options.theme = colors()));
+    createEffect(() => (xterm.options.theme = colors(props.project)));
     onCleanup(() => {
       part?.removeEventListener("files", dropped);
       clearTimeout(resized);

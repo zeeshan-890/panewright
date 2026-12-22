@@ -125,7 +125,7 @@ export function DiffView(props: { leaf: string; project: string; diff: Diff }) {
       EditorState.readOnly.of(true),
       support,
       wrapped(),
-      bright(),
+      bright(project),
       look,
     ];
     // A new or deleted file is staged as a whole.

@@ -67,6 +67,7 @@ import { askAboutConflicts, conflictIn, diffTitle, doGit, gitOf, markSolved, ope
 import type { Leaf } from "./layout";
 import { bright, colours, languageOf, look, wrapped } from "./look";
 import { IconButton, Menu, type MenuItem, openMenu } from "./parts";
+import { FileIcon } from "./fileIcons";
 import { codeMenu, markProblems, smart } from "./smart";
 import { pausing, showPause, showPoints, valueMenu } from "./points";
 import { attempt, focused, pane, panes, projectOf, setDialog } from "./store";
@@ -235,7 +236,7 @@ function Text(props: { leaf: string; buffer: Buffer; onCursor: (at: Cursor, stat
     }
     createEffect(() => view.dispatch({ effects: wrapping.reconfigure(wrapped()) }));
     createEffect(() => view.dispatch({ effects: overview.reconfigure(overviewed()) }));
-    createEffect(() => view.dispatch({ effects: brightness.reconfigure(bright()) }));
+    createEffect(() => view.dispatch({ effects: brightness.reconfigure(bright(buffer.place.project)) }));
     createEffect(() => {
       const list = problemsOf(buffer.place);
       // An editor without problems needs no marks at all.
@@ -609,6 +610,7 @@ export function FileTab(props: { leaf: Leaf; path: string; chosen: boolean }) {
           createEffect(() => props.chosen && element.scrollIntoView({ block: "nearest", inline: "nearest" }))
         }
       >
+        <FileIcon path={readDiff(props.path)?.path ?? props.path} />
         <span class="strip-name">{plain(titleOf(props.path))}</span>
       </button>
       <IconButton icon="close" label={t("closeFile")} onClick={() => closeFile(props.leaf, props.path)} />
