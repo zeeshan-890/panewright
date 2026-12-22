@@ -335,7 +335,10 @@ export function drop(
   });
 }
 
-/** Opens a session, in `pane` or wherever there is room. */
+/**
+ * Opens a session in the chat of its project: in `pane`, else in a pane that shows the project.
+ * The session that was there stays open and is found in the history.
+ */
 export async function newSession(projectId: string, saved: string | null = null, pane?: string) {
   if (!project(projectId)?.trusted) {
     setDialog({ kind: "trust", project: projectId });
@@ -348,20 +351,21 @@ export async function newSession(projectId: string, saved: string | null = null,
   if (space && !isShown(projectId)) putInWorkspace(projectId, space.id, true);
   const visible = panes().find((p) => p.session === id);
   if (visible) return showTool(visible.id, "chat");
-  // A pane without a session can take it, if it belongs to this project or to none.
-  const free = panes().filter((p) => !p.session && (!p.project || p.project === projectId));
-  const empty =
-    free.find((p) => p.id === (pane ?? focused())) ?? free.find((p) => p.project === projectId);
-  if (!empty) {
-    const first = !panes().some((p) => projectOf(p)?.id === projectId);
-    return void split({ ...(first ? leftAt(projectId) : {}), session: id, tools: ["chat"] });
-  }
-  const contents = empty.project ? empty : { ...tree.empty(), ...leftAt(projectId) };
+  const wanted = pane ?? focused();
+  // Failing that, a pane with nothing in it.
+  const free = panes().find((p) => p.id === wanted && !p.session && !p.project);
+  const target =
+    panes().find((p) => p.id === wanted && projectOf(p)?.id === projectId) ??
+    paneOf(projectId) ??
+    free ??
+    panes().find((p) => !p.session && !p.project);
+  if (!target) return void split({ ...leftAt(projectId), session: id, tools: ["chat"] });
+  const contents = projectOf(target) ? target : { ...tree.empty(), ...leftAt(projectId) };
   batch(() => {
     setRoot(
-      tree.put(root(), empty.id, { ...contents, session: id, tools: withTool(contents, "chat") }),
+      tree.put(root(), target.id, { ...contents, session: id, tools: withTool(contents, "chat") }),
     );
-    focusPane(empty.id);
+    focusPane(target.id);
     saveLayout();
   });
 }
