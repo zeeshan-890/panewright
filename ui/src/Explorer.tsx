@@ -32,6 +32,7 @@ import {
   unsaved,
 } from "./files";
 import { showHistory } from "./GitView";
+import { FileIcon, FolderIcon } from "./fileIcons";
 import { type Mark, gitOf, marksOf, readDiff } from "./git";
 import type { FoundFile } from "./generated/FoundFile";
 import type { FoundLine } from "./generated/FoundLine";
@@ -410,8 +411,17 @@ export function FilesView(props: { leaf?: Leaf }) {
                     openMenu(event, menu(row));
                   }}
                 >
-                  <Show when={row.folder} fallback={<Icon name="file" />}>
+                  <Show
+                    when={row.folder}
+                    fallback={
+                      <>
+                        <span class="tree-gap" />
+                        <FileIcon path={row.name} />
+                      </>
+                    }
+                  >
                     <Icon name="chevron" />
+                    <FolderIcon name={row.name} open={isExpanded({ project: id(), path: row.path })} />
                   </Show>
                   <Show when={row.editing} fallback={<span class="tree-name">{plain(row.name)}</span>}>
                     {(editing) => <TreeName project={id()} editing={editing()} />}

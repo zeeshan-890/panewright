@@ -1,6 +1,7 @@
 // How tool calls are named and shown, both in conversations and in approvals.
 import { For, Match, Show, Switch, createMemo } from "solid-js";
 
+import type { Item } from "./generated/Item";
 import { Markdown, openFrom } from "./Markdown";
 import { plain, t } from "./text";
 
@@ -13,6 +14,34 @@ export const word = (value: unknown) => (typeof value === "string" ? value : "")
 export function toolName(name: string): string {
   const [, server, ...tool] = name.startsWith("mcp__") ? name.split("__") : [];
   return server ? `${server}: ${tool.join("__")}` : name;
+}
+
+const KINDS: Record<string, readonly [icon: string, hue: string]> = {
+  Bash: ["terminal", "green"], PowerShell: ["terminal-powershell", "blue"], Read: ["eye", "blue"],
+  Write: ["new-file", "orange"], Edit: ["edit", "orange"], NotebookEdit: ["notebook", "orange"],
+  Grep: ["search", "purple"], Glob: ["list-filter", "purple"], WebFetch: ["globe", "teal"],
+  WebSearch: ["globe", "teal"], Agent: ["organization", "pink"], Task: ["organization", "pink"],
+  TodoWrite: ["checklist", "yellow"], AskUserQuestion: ["question", "yellow"], Skill: ["sparkle", "pink"],
+};
+
+export type AgentRow = { id: string; title: string; state: "working" | "done" | "failed" };
+
+/** The sub-agents that a conversation has started, oldest first. */
+export function agentsIn(items: readonly Item[] | undefined): AgentRow[] {
+  const rows: AgentRow[] = [];
+  for (const { body } of items ?? []) {
+    if (body.kind !== "tool" || (body.name !== "Agent" && body.name !== "Task")) continue;
+    const input = asInput(body.input);
+    const title = word(input.description) || word(input.subagent_type) || body.name;
+    rows.push({ id: body.id, title, state: body.output === null ? "working" : body.failed ? "failed" : "done" });
+  }
+  return rows;
+}
+
+/** The codicon and colour of a tool. */
+export function toolKind(name: string): readonly [icon: string, hue: string] {
+  const known = Object.hasOwn(KINDS, name) ? KINDS[name] : undefined;
+  return known ?? (name.startsWith("mcp__") ? ["plug", "teal"] : ["tools", "grey"]);
 }
 
 export function toolTarget(input: Input): string {

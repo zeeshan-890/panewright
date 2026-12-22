@@ -1,0 +1,13 @@
+.ftype {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-style: normal;
+}
+.ftype.letters {
+  font: 700 9px/16px "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.3px;
+}
+.ftype.letters::before {
+  content: attr(data-mark);
+}
