@@ -59,7 +59,7 @@ import {
   type Theme,
   workspaces,
 } from "./store";
-import { type Key, t } from "./text";
+import { type Key, THEME_NAMES, t } from "./text";
 import { voiceCommand } from "./voice";
 
 export const isWorking = (id: string | undefined) =>
@@ -255,10 +255,9 @@ export function paletteItems(): Item[] {
   }
   add("settings", t("shortcuts"), () => setDialog({ kind: "shortcuts" }));
   add("settings", t("themeSystem"), look("system"));
-  add("settings", t("themeDark"), look("dark"));
-  add("settings", t("themeLight"), look("light"));
-  add("settings", t("themeWarm"), look("warm"));
-  add("settings", t("themePaper"), look("paper"));
+  for (const [name, key] of Object.entries(THEME_NAMES)) {
+    add("settings", t("themeNamed", { name: t(key) }), look(name as Theme));
+  }
   add("general", t("stopAll"), stopAll, "Ctrl+Shift+Alt+Escape");
   return items;
 }

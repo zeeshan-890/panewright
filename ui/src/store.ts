@@ -24,8 +24,16 @@ const MAX_ROWS = 2000;
 const MAX_OLDER = 4000;
 
 /** Each is light or dark; the warm ones have colours of their own. */
-export const THEMES = ["system", "dark", "light", "warm", "paper"] as const;
+export const THEMES = [
+  "system", "dark", "light", "warm", "paper", "midnight", "graphite", "nord", "solarized", "forest",
+  "dracula", "monokai", "plum", "onedark", "tokyo", "mocha", "gruvbox", "rosepine", "ayu", "dimmed",
+] as const;
 export type Theme = (typeof THEMES)[number];
+/** The themes whose own colours are dark. */
+export const DARK_THEMES: readonly Theme[] = [
+  "dark", "warm", "midnight", "graphite", "nord", "solarized", "forest", "dracula", "monokai", "plum",
+  "onedark", "tokyo", "mocha", "gruvbox", "rosepine", "ayu", "dimmed",
+];
 export type Conversation = { items: Item[]; older: Item[]; earlier: number | null };
 export type Dialog =
   | { kind: "trust"; project: string }
@@ -36,6 +44,7 @@ export type Dialog =
   | { kind: "broadcast" }
   | { kind: "page"; session: string; topic: Topic }
   | { kind: "tasks"; session: string }
+  | { kind: "projectTheme"; project: string }
   | { kind: "rename"; session: string }
   | { kind: "rewindTo"; session: string }
   | { kind: "rewind"; session: string; message: string; text: string }
@@ -86,16 +95,36 @@ export const [theme, setTheme] = createSignal<Theme>("system");
 const darkWindows = matchMedia("(prefers-color-scheme: dark)");
 const [windowsIsDark, setWindowsIsDark] = createSignal(darkWindows.matches);
 darkWindows.addEventListener("change", (event) => setWindowsIsDark(event.matches));
-export const isDark = () =>
-  theme() === "system" ? windowsIsDark() : theme() === "dark" || theme() === "warm";
+/** Projects that wear their own theme; the rest follow the window. */
+export const [projectThemes, setProjectThemes] = createSignal<Record<string, Theme>>({});
+export const themeFor = (projectId?: string): Theme => (projectId && projectThemes()[projectId]) || theme();
+export const isDark = (projectId?: string) => {
+  const own = themeFor(projectId);
+  return own === "system" ? windowsIsDark() : DARK_THEMES.includes(own);
+};
+export function chooseProjectTheme(projectId: string, next: Theme | null) {
+  setProjectThemes((all) => {
+    const { [projectId]: _old, ...rest } = all;
+    return next ? { ...rest, [projectId]: next } : rest;
+  });
+  saveLayout();
+}
 export const [sidebar, setSidebar] = createSignal(true);
+/** Width of the side bar in pixels; the user drags it. */
+export const SIDEBAR_MIN = 170;
+export const SIDEBAR_MAX = 640;
+export const [sidebarWidth, setSidebarWidth] = createSignal(240);
 export const [messagesOnly, setMessagesOnly] = createSignal(false);
 /** Keeps the approval list open even when it is empty. */
 export const [approvalsOpen, setApprovalsOpen] = createSignal(false);
 
 /** Ticks once a second, for elapsed times. */
 export const [clock, setClock] = createSignal(Date.now());
-setInterval(() => setClock(Date.now()), 1000);
+setInterval(() => !document.hidden && setClock(Date.now()), 1000);
+const rest = () => document.documentElement.toggleAttribute("data-resting", !document.hasFocus() || document.hidden);
+addEventListener("focus", rest);
+addEventListener("blur", rest);
+document.addEventListener("visibilitychange", rest);
 
 const derived = createRoot(() => ({
   sessions: createMemo(() => new Map(state.sessions.map((session) => [session.id, session]))),
@@ -241,6 +270,10 @@ function readLayout(from: State) {
   const saved = (typeof layout === "object" && layout ? layout : {}) as Record<string, unknown>;
   arrange(saved, from);
   setQuiet(words(saved.quiet));
+  const own = Object.entries(saved.projectThemes ?? {}).filter(
+    ([, name]) => typeof name === "string" && THEMES.includes(name as Theme),
+  );
+  setProjectThemes(Object.fromEntries(own.slice(0, 200)) as Record<string, Theme>);
   const keys = Object.entries(saved.keys ?? {}).filter(([, keys]) => typeof keys === "string");
   setChosenKeys(Object.fromEntries(keys.slice(0, 500)) as Record<string, string>);
   const spaces = Array.isArray(saved.workspaces) ? (saved.workspaces as Partial<Workspace>[]) : [];
@@ -254,6 +287,8 @@ function readLayout(from: State) {
   const chosen = THEMES.find((name) => name === saved.theme);
   if (chosen) setTheme(chosen);
   setSidebar(saved.sidebar !== false);
+  if (typeof saved.sidebarWidth === "number")
+    setSidebarWidth(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(saved.sidebarWidth))));
 }
 
 const words = (value: unknown): string[] =>
@@ -420,9 +455,11 @@ export function saveLayout() {
       ...arrangement(),
       theme: theme(),
       sidebar: sidebar(),
+      sidebarWidth: sidebarWidth(),
       workspaces: workspaces(),
       workspace: workspaceId(),
       quiet: quiet().filter((id) => project(id)),
+      projectThemes: Object.fromEntries(Object.entries(projectThemes()).filter(([id]) => project(id))),
       keys: chosenKeys(),
     };
     void attempt({ call: "saveLayout", layout });

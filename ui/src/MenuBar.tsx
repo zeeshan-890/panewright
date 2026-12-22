@@ -19,7 +19,7 @@ import {
   theme,
   type Theme,
 } from "./store";
-import { type Key, t } from "./text";
+import { type Key, THEME_NAMES, t } from "./text";
 
 const line: MenuItem = { heading: true, label: "" };
 
@@ -34,8 +34,8 @@ function command(id: CommandId, label: Key = SHORTCUTS[id][0]): MenuItem {
   };
 }
 
-const look = (name: Theme, label: Key): MenuItem => ({
-  label: t(label),
+const look = (name: Theme, label: string): MenuItem => ({
+  label,
   checked: theme() === name,
   run: () => {
     setTheme(name);
@@ -90,11 +90,8 @@ const MENUS: [Key, () => MenuItem[]][] = [
       command("zoom"),
       command("focusView"),
       line,
-      look("system", "themeSystem"),
-      look("dark", "themeDark"),
-      look("light", "themeLight"),
-      look("warm", "themeWarm"),
-      look("paper", "themePaper"),
+      look("system", t("themeSystem")),
+      ...(Object.entries(THEME_NAMES) as [Theme, Key][]).map(([name, key]) => look(name, t("themeNamed", { name: t(key) }))),
     ],
   ],
   [

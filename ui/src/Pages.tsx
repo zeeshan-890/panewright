@@ -1,6 +1,6 @@
 // Dialogs about one session: its information screens, background work, going back, renaming.
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { For, Match, Show, Switch, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 
 import { composeIn, openTerminal, showSession } from "./actions";
 import type { Act } from "./generated/Act";
@@ -15,16 +15,20 @@ import {
   type Theme,
   attempt,
   call,
+  chooseProjectTheme,
   conversations,
+  projectThemes,
   saveLayout,
   session,
   sessionTitle,
   setDialog,
   setTheme,
+  state,
   theme,
   toast,
 } from "./store";
-import { type Key, type Language, language, plain, said, setLanguage, t } from "./text";
+import { agentsIn } from "./tools";
+import { type Key, type Language, THEME_NAMES, language, plain, said, setLanguage, t } from "./text";
 import { setVoiceName, speak, voiceName, voices } from "./voice";
 
 const TITLES: Record<Topic, Key> = {
@@ -224,21 +228,33 @@ function Preferences() {
   );
   return (
     <section>
-      {choose(
-        t("theme"),
-        theme(),
-        [
-          ["system", t("followWindows")],
-          ["dark", t("dark")],
-          ["light", t("light")],
-          ["warm", t("themeWarmName")],
-          ["paper", t("themePaperName")],
-        ],
-        (value) => {
-          setTheme(value as Theme);
-          saveLayout();
-        },
-      )}
+      <div class="fact-block">
+        <span class="fact-label">{t("theme")}</span>
+        <div class="themes" role="radiogroup" aria-label={t("theme")}>
+          <For each={[["system", t("followWindows")], ...Object.entries(THEME_NAMES).map(([name, key]) => [name, t(key)])]}>
+            {([name, label]) => (
+              <button
+                type="button"
+                role="radio"
+                class="theme-card"
+                classList={{ chosen: theme() === name }}
+                aria-checked={theme() === name}
+                onClick={() => {
+                  setTheme(name as Theme);
+                  saveLayout();
+                }}
+              >
+                <span class="swatch" data-theme={name === "system" ? undefined : name}>
+                  <i class="bar" />
+                  <i class="line1" />
+                  <i class="line2" />
+                </span>
+                <span>{label}</span>
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
       {choose(
         t("language"),
         language(),
@@ -402,8 +418,29 @@ export function PageDialog(props: { session: string; topic: Topic; onDone: () =>
   );
 }
 
+/** Picks a theme for one project; the others keep following the window. */
+export function ProjectTheme(props: { project: string; onDone: () => void }) {
+  const name = () => state.projects.find(({ id }) => id === props.project)?.name ?? "";
+  const choices: [Theme | null, string][] = [
+    [null, t("themeInherit")],
+    ...(Object.entries(THEME_NAMES) as [Theme, Key][]).map(([id, key]): [Theme, string] => [id, t(key)]),
+  ];
+  return (
+    <Picker
+      label={t("themeForProjectNamed", { name: name() })}
+      items={choices.map(([id, label]) => ({
+        label,
+        note: (projectThemes()[props.project] ?? null) === id ? "✓" : undefined,
+        run: () => chooseProjectTheme(props.project, id),
+      }))}
+      onDone={props.onDone}
+    />
+  );
+}
+
 export function TasksDialog(props: { session: string; onDone: () => void }) {
   const tasks = () => session(props.session)?.tasks ?? [];
+  const agents = createMemo(() => agentsIn(conversations[props.session]?.items));
   const [output, setOutput] = createSignal<{ task: string; text: string } | null>(null);
   const [busy, setBusy] = createSignal(false);
   const run = async (act: Act) => {
@@ -422,7 +459,23 @@ export function TasksDialog(props: { session: string; onDone: () => void }) {
         <h2>{t("tasks")}</h2>
       </header>
       <div class="page-body">
-        <For each={tasks()} fallback={<p class="empty">{t("noTasks")}</p>}>
+        <Show when={agents().length}>
+          <h3 class="group">{t("agentsHere")}</h3>
+          <For each={agents()}>
+            {(agent) => (
+              <div class="fact">
+                <span class="fact-label" dir="auto">
+                  {plain(agent.title)}
+                </span>
+                <span class="fact-value">
+                  <span class={`dot ${agent.state === "working" ? "active" : agent.state === "failed" ? "failed" : "done"}`} />{" "}
+                  {t(agent.state === "working" ? "agentWorking" : agent.state === "failed" ? "agentFailed" : "agentDone")}
+                </span>
+              </div>
+            )}
+          </For>
+        </Show>
+        <For each={tasks()} fallback={<Show when={!agents().length}><p class="empty">{t("noTasks")}</p></Show>}>
           {(task) => (
             <>
               <div class="fact">
