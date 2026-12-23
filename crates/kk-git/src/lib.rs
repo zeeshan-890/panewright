@@ -3,12 +3,14 @@
 //! repository can name programs that Git starts.
 
 mod act;
+mod clone;
 mod github;
 mod look;
 mod run;
 mod worktree;
 
 pub use act::{act, init};
+pub use clone::clone_into;
 pub use github::pull_requests;
 pub use look::{branches, compare, details, history, stashes, status, to_commit};
 pub use worktree::{add_worktree, has_changes, remove_worktree};
