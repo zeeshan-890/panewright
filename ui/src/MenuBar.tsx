@@ -135,6 +135,7 @@ const MENUS: [Key, () => MenuItem[]][] = [
         command("approvals"),
         line,
         command("prompts"),
+        command("central"),
         command("broadcast"),
         command("actionLog"),
         line,

@@ -78,6 +78,7 @@ const [state, setState] = createStore<State>({
   freeMb: 0,
   sharedServers: 0,
   problem: null,
+  arrivals: [],
 });
 const [conversations, setConversations] = createStore<Record<string, Conversation | undefined>>({});
 export { conversations, state };

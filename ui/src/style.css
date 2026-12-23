@@ -4030,3 +4030,30 @@ textarea.typed.suggested::placeholder {
   max-height: none;
   cursor: zoom-out;
 }
+
+.start-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.start-one {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.start-one code {
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.start-task {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 9em;
+  overflow-y: auto;
+}
+.start-one .pill {
+  align-self: flex-start;
+}

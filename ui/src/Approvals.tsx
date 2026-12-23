@@ -21,6 +21,47 @@ import {
 import { elapsed, plain, t } from "./text";
 import { ToolInput, asInput, toolName, word } from "./tools";
 
+type Started = { name: string; folder: string; cloneUrl: string; task: string; profile: string };
+
+/** The projects of a plan from the central session, or nothing for any other request. */
+function startedProjects(tool: string, input: Record<string, unknown>): Started[] | undefined {
+  if (tool !== "mcp__conductor__start_projects" || !Array.isArray(input.projects)) return undefined;
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  return input.projects.map((item: Record<string, unknown>) => ({
+    name: text(item?.name),
+    folder: text(item?.folder),
+    cloneUrl: text(item?.clone_url),
+    task: text(item?.task),
+    profile: text(item?.profile) || "ask",
+  }));
+}
+
+/** What the central session will do, as a list the user reads before one answer. */
+function StartPlan(props: { list: Started[] }) {
+  return (
+    <div class="start-plan">
+      <p>{t("startPlanTitle")}</p>
+      <For each={props.list}>
+        {(one) => (
+          <div class="start-one">
+            <b dir="auto">{plain(one.name || one.folder)}</b>
+            <code dir="ltr">{plain(one.folder)}</code>
+            <Show when={one.cloneUrl}>
+              <span class="faint" dir="ltr">
+                {t("startPlanClone")}: {plain(one.cloneUrl)}
+              </span>
+            </Show>
+            <span class="start-task" dir="auto">
+              {one.task ? plain(one.task) : t("startPlanOnly")}
+            </span>
+            <span class="pill">{one.profile}</span>
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}
+
 type Waiting = { session: Session; approval: Approval };
 export const waiting = () =>
   state.sessions
@@ -197,7 +238,17 @@ function Card(props: { request: string }) {
                 </p>
               </Show>
               <div class="card-input">
-                <Show when={isPlan()} fallback={<ToolInput name={approval().tool} input={input()} />}>
+                <Show
+                  when={isPlan()}
+                  fallback={
+                    <Show
+                      when={startedProjects(approval().tool, input())}
+                      fallback={<ToolInput name={approval().tool} input={input()} />}
+                    >
+                      {(list) => <StartPlan list={list()} />}
+                    </Show>
+                  }
+                >
                   <Markdown text={word(input().plan)} />
                 </Show>
               </div>

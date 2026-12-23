@@ -31,6 +31,7 @@ export const SHORTCUTS = {
   newTerminal: ["newTerminal", "", "window"],
   prompts: ["prompts", "", "window"],
   broadcast: ["broadcast", "", "window"],
+  central: ["central", "", "window"],
   actionLog: ["actionLog", "", "window"],
   stopSession: ["stopSession", "", "window"],
   startDebugging: ["startDebugging", "F5", "window"],

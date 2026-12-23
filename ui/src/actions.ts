@@ -17,6 +17,7 @@ import {
   panes,
   leave,
   leftAt,
+  onState,
   project,
   projectOf,
   root,
@@ -626,3 +627,23 @@ export function toggleRemote(id: string) {
   // Asking for it is the choice; no second question.
   void set(!session(id)?.remote);
 }
+
+/** Opens the central session, which starts and watches the sessions of other projects. */
+export async function openCentral() {
+  const id = await attempt<string>({ call: "openConductor" });
+  if (!id) return;
+  // Its view reaches the window a moment after the call returns.
+  for (let tries = 0; tries < 40 && !session(id); tries++) await new Promise((done) => setTimeout(done, 100));
+  showSession(id);
+}
+
+/** Sessions that the central session started get a pane each, as they come. */
+let lastArrival: number | null = null;
+onState((next) => {
+  const seen = lastArrival;
+  lastArrival = Math.max(lastArrival ?? 0, ...next.arrivals.map(({ seq }) => seq));
+  // What came before this run of the window is not shown again.
+  const fresh = seen === null ? [] : next.arrivals.filter(({ seq }) => seq > seen);
+  // The state is in place once this update has ended.
+  if (fresh.length) queueMicrotask(() => fresh.forEach(({ session }) => showSession(session, "beside")));
+});
