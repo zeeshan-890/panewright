@@ -281,6 +281,29 @@ A profile is saved per project. Full must be turned on once per project, and its
 - **Pictures** are PNG, at most 1456 pixels on the long side. Positions in actions refer to the last picture of a whole screen. Every action returns a new one.
 - **Limits.** Programs that run as administrator do not accept the input.
 
+## 11a. The central session
+
+One session of the app is marked `conductor` (menu: Central Claude). It lives in a folder of its
+own in the data folder and has one extra built-in MCP server, `conductor`, answered inside the
+host like `desktop`, with no process of its own. Its tools:
+
+- `start_projects` takes up to 12 projects (`folder` as a full path, `clone_url`, `task`,
+  `profile`). For each it makes the folder or clones the address (`kk-git::clone_into`, which
+  takes only web, ssh and git addresses), adds and trusts the project, opens a new ordinary
+  session in it (`led_by` names the central session) and sends the task. Each project runs in its
+  own `claude.exe`, so a crash or a long task in one touches no other.
+- `status` shows the sessions it started: state, current step, end of the last answer. It only
+  looks, so it is answered without a question.
+- `send` and `stop` work only on sessions that this central session started.
+
+Safety: `start_projects` is a normal tool request. The user sees one plan card with every
+folder, address and task, and answers once. It is never offered as "always allow". Folders must
+be full paths, without `..`, not a drive and not a system place. The profile can only be ask,
+edits or plan; a project that was trusted before keeps its own. The started sessions ask the user
+for their own approvals, and the central session cannot answer them. At most 40 sessions can be
+started by one central session. New sessions reach the window as `State.arrivals` (the newest
+20, with a growing number), and the window puts each in a pane beside the others.
+
 ## 12. Reliability rules
 
 - `unwrap`, `expect`, `panic!` and unchecked indexing are lint errors outside tests.

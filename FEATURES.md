@@ -86,6 +86,7 @@ Made for the user's main complaint: switching between sessions all day.
 | A11 | Action log, filter by project, tool and time | Includes actions taken in Full |
 | A12 | Automatic hibernation, with pin to keep a session awake | See ARCHITECTURE §4; no background work is ever lost |
 | A13 | Reusable prompts and scheduled prompts per project | A missed schedule is reported and does not run late without asking |
+| A14 | Central Claude: tell one session which projects to build, where and what; it makes or clones the folders and starts a separate Claude session in each, which appears in its own pane. It can ask how they are doing, send a follow-up or stop one | The user approves one plan card listing every folder, address and task. Each started session keeps asking for its own approvals; a plan is never approved for good |
 
 ## 6. Code, terminal, git
 
