@@ -13,6 +13,7 @@ use kk_store::{SavedCut, SavedPane};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::conductor;
 use crate::host::{Host, Prepared, now_ms};
 
 const MAX_QUEUED: usize = 20;
@@ -89,6 +90,7 @@ struct Live {
     connections: HashMap<String, Arc<Connection>>,
     /// Whether the process was started with the tools for using this PC.
     desktop: bool,
+    conductor: bool,
     ready: bool,
     /// Claude Code only accepts the Full profile if it was allowed at the start.
     allows_full: bool,
@@ -121,6 +123,8 @@ pub struct Actor {
     no_thinking: bool,
     chrome: bool,
     desktop: bool,
+    conductor: bool,
+    led_by: Option<String>,
     cut: Option<SavedCut>,
 
     live: Option<Live>,
@@ -175,6 +179,8 @@ pub fn spawn(host: Arc<Host>, pane: SavedPane) -> mpsc::Sender<Message> {
         no_thinking: pane.no_thinking,
         chrome: pane.chrome,
         desktop: pane.desktop,
+        conductor: pane.conductor,
+        led_by: pane.led_by,
         cut: pane.cut,
         live: None,
         preparing: false,
@@ -553,6 +559,9 @@ impl Actor {
         if desktop {
             claimed.push(desktop::NAME.into());
         }
+        if self.conductor {
+            claimed.push(conductor::NAME.into());
+        }
         let launch = Launch {
             program: prepared.program,
             folder: prepared.folder,
@@ -590,6 +599,7 @@ impl Actor {
             tracker: StateTracker::default(),
             connections,
             desktop,
+            conductor: self.conductor,
             ready: false,
             allows_full: launch.allow_full,
         });
@@ -772,12 +782,21 @@ impl Actor {
         let Some(live) = &mut self.live else { return };
         match request {
             HostRequest::CanUseTool(tool) => {
+                // Looking at the sessions it started changes nothing, so it needs no question.
+                if live.conductor && conductor::is_read_only(&tool.tool_name) {
+                    let decision =
+                        Decision::Allow { updated_input: tool.input, updated_permissions: Vec::new() };
+                    let _ = live.handle.decide(&id, &decision).await;
+                    return;
+                }
+                // Starting projects is allowed one plan at a time, never for good.
+                let once = live.conductor && conductor::is_start(&tool.tool_name);
                 let view = Approval {
                     request: id,
                     tool: tool.tool_name,
                     input: tool.input,
                     reason: tool.decision_reason,
-                    can_always: !tool.permission_suggestions.is_empty(),
+                    can_always: !once && !tool.permission_suggestions.is_empty(),
                     since: now_ms(),
                 };
                 self.approvals.push(Waiting { view, suggestions: tool.permission_suggestions });
@@ -789,6 +808,14 @@ impl Actor {
                     let (desktop, session) = (self.host.desktop.clone(), self.id.clone());
                     tokio::spawn(async move {
                         let answer = desktop.handle(&session, message).await;
+                        let _ = handle.answer_mcp(&id, answer.unwrap_or_else(empty)).await;
+                    });
+                    return;
+                }
+                if live.conductor && server == conductor::NAME {
+                    let (host, session) = (self.host.clone(), self.id.clone());
+                    tokio::spawn(async move {
+                        let answer = conductor::handle(&host, &session, message).await;
                         let _ = handle.answer_mcp(&id, answer.unwrap_or_else(empty)).await;
                     });
                     return;
@@ -992,6 +1019,8 @@ impl Actor {
             no_thinking: self.no_thinking,
             chrome: self.chrome,
             desktop: self.desktop,
+            conductor: self.conductor,
+            led_by: self.led_by.clone(),
             cut: self.cut.clone(),
         };
         self.host.save_pane(pane);

@@ -7,7 +7,7 @@ use kk_claude::{CliBinary, Event, Launch, PermissionMode, SessionHandle, history
 use kk_dap::Debuggers;
 use kk_files::{Backups, Reviews};
 use kk_ipc::{
-    ActionFilter, Breakpoint, Call, DebugPhase, DesktopUse, HistoryPage, PauseOn, Phase, Profile,
+    ActionFilter, Arrival, Breakpoint, Call, DebugPhase, DesktopUse, HistoryPage, PauseOn, Phase, Profile,
     Project, SavedSession, Sharing, State,
 };
 use kk_lsp::Languages;
@@ -285,6 +285,7 @@ impl Host {
                 self.tell(&session, Command::SetFast(on)).await
             }
             Call::SetChrome { session, on } => self.tell(&session, Command::SetChrome(on)).await,
+            Call::OpenConductor => self.open_conductor().and_then(reply),
             Call::SetDesktop { session, on } => self.tell(&session, Command::SetDesktop(on)).await,
             Call::ContinueDesktop => {
                 self.desktop.resume(None);
@@ -404,7 +405,7 @@ impl Host {
         answer.await.map_err(|_| gone)?
     }
 
-    fn add_project(&self, folder: &str) -> Result<String, String> {
+    pub(crate) fn add_project(&self, folder: &str) -> Result<String, String> {
         let path = Path::new(folder);
         if !path.is_dir() || path.is_relative() {
             return Err(format!("'{folder}' is not a folder."));
@@ -492,6 +493,47 @@ impl Host {
             }
         });
         found.then_some(Value::Null).ok_or_else(|| "This project no longer exists.".into())
+    }
+
+    /// The sessions that a central session started.
+    pub fn led_by(&self, conductor: &str) -> Vec<SavedPane> {
+        let saved = lock(&self.saved);
+        let led = |pane: &&SavedPane| pane.led_by.as_deref() == Some(conductor);
+        saved.sessions.iter().filter(led).cloned().collect()
+    }
+
+    /// Tells the window that a session came to be, so that it gets a pane.
+    pub fn arrive(&self, session: &str) {
+        let seq = now_ms();
+        self.board.update(|state| {
+            let seq = state.arrivals.last().map_or(seq, |last| seq.max(last.seq + 1));
+            state.arrivals.push(Arrival { seq, session: session.to_owned() });
+            let extra = state.arrivals.len().saturating_sub(20);
+            state.arrivals.drain(..extra);
+        });
+    }
+
+    /// Trusts a folder that the user approved in a plan, with the profile of that plan.
+    pub(crate) fn trust_with(&self, project: &str, profile: Profile) -> Result<(), String> {
+        self.edit_project(project, |project| {
+            project.trusted = true;
+            project.profile = profile;
+        })
+        .map(drop)
+    }
+
+    /// The central session. Its project is a folder of its own in the data folder.
+    pub(crate) fn open_conductor(self: &Arc<Self>) -> Result<String, String> {
+        let existing = lock(&self.saved).sessions.iter().find(|pane| pane.conductor).cloned();
+        if let Some(pane) = existing {
+            return Ok(pane.id);
+        }
+        let folder = self.options.data.join("central");
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let project = self.add_project(&folder.to_string_lossy())?;
+        self.trust_with(&project, Profile::Ask)?;
+        let pane = SavedPane { project, conductor: true, ..SavedPane::default() };
+        Ok(self.open_pane(pane))
     }
 
     pub fn project(&self, id: &str) -> Result<SavedProject, String> {

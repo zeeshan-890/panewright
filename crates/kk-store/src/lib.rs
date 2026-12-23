@@ -70,6 +70,12 @@ pub struct SavedPane {
     pub chrome: bool,
     #[serde(default)]
     pub desktop: bool,
+    /// The central session, which starts and watches the sessions of other projects.
+    #[serde(default)]
+    pub conductor: bool,
+    /// The central session that started this one.
+    #[serde(default)]
+    pub led_by: Option<String>,
     /// The user went back to an earlier point. The next message continues from there.
     #[serde(default)]
     pub cut: Option<SavedCut>,

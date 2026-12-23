@@ -182,6 +182,9 @@ pub enum Call {
         session: String,
         on: bool,
     },
+    /// Returns the id of the central session, which starts and watches the sessions of other
+    /// projects. It is made the first time.
+    OpenConductor,
     /// Lets the session see the screen and use mouse and keyboard.
     SetDesktop {
         session: String,
@@ -563,6 +566,18 @@ pub struct State {
     pub shared_servers: u32,
     /// Why Claude Code cannot be used, if it cannot.
     pub problem: Option<String>,
+    /// Sessions that the central session started, newest last. The window puts them in panes.
+    pub arrivals: Vec<Arrival>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../../ui/src/generated/")]
+pub struct Arrival {
+    /// Grows with every arrival, also across runs.
+    #[ts(type = "number")]
+    pub seq: u64,
+    pub session: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -2,6 +2,7 @@
 
 mod board;
 mod code;
+mod conductor;
 mod debug;
 mod files;
 mod git;
