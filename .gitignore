@@ -5,6 +5,7 @@ node_modules/
 *.dmp
 .env
 .claude/settings.local.json
+CLAUDE.local.md
 
 # Rebuilt by Tauri on every build
 /crates/kk-app/gen/
