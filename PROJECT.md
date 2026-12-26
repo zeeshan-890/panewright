@@ -154,5 +154,5 @@ Subscription usage: as of the support page dated 2026-10-30, this kind of CLI us
 ## 9. Open questions
 
 1. **Live voice calls.** Neither dictation nor two-way calls of the extension are open to other programs. Karkhana uses Windows speech recognition, which needs "Online speech recognition" switched on for dictation, and Windows voices. This PC has only English ones; Urdu needs a language that Windows offers, and its quality is untested.
-2. **Final name.** Karkhana is a placeholder.
-3. **Distribution.** Assumed to be personal use only.
+2. **Final name.** The public repository is called Panewright. The app still uses the placeholder Karkhana.
+3. **Distribution.** The source is public under Apache 2.0. No built app is offered: that needs the review of Anthropic's terms in section 8 first.
