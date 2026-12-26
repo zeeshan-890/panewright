@@ -2,12 +2,6 @@
 
 @AGENTS.md
 
-## Working with this user
-
-- Reply in English, in plain words, even when a voice message arrives in Urdu. Switch only if the user asks.
-- The user plans completely first, then wants the whole app built in one go. Do not propose a reduced first version. The order in `PROJECT.md` §6 is about dependencies only.
-- The user often speaks by voice, so a message can contain misheard words. Work out the likely meaning, and ask only if it changes what you would do.
-
 ## Before starting to code
 
 Read the build status in `PROJECT.md` §6. Keep an eye on free disk space. Ask before installing anything more or deleting the user's files.
