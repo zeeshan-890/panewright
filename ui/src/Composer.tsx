@@ -393,7 +393,7 @@ export function MessageBox(props: { session: Session }) {
       models.find((model) => model.value !== "default" && model.resolved === current)
     );
   });
-  const modelName = () => model()?.name ?? props.session.model ?? t("modelDefault");
+  const modelName = () => model()?.name ?? version(props.session.model ?? "") ?? t("modelDefault");
   const effortName = (level: string) => said(`@effort_${level}`).replace("effort_", "");
   const fastProblem = () => {
     const known = details();
@@ -715,6 +715,8 @@ export function MessageBox(props: { session: Session }) {
   /** `claude-sonnet-5-5` reads as "Sonnet 5.5". A name of another shape is shown as it is. */
   const version = (full: string) => {
     const known = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/.exec(full);
+    // The CLI also accepts a family alone, such as "sonnet".
+    if (/^[a-z]+$/.test(full)) return full.charAt(0).toUpperCase() + full.slice(1);
     if (!known) return full || undefined;
     const [, family = "", major = "", minor, long] = known;
     const name = family.charAt(0).toUpperCase() + family.slice(1);
@@ -949,7 +951,7 @@ export function MessageBox(props: { session: Session }) {
           <Show when={props.session.context !== null}>
             <button
               type="button"
-              class="icon-button"
+              class="icon-button context"
               title={t("contextTip", { n: props.session.context ?? 0 })}
               aria-label={t("contextTip", { n: props.session.context ?? 0 })}
               onClick={page("context")}
@@ -965,7 +967,7 @@ export function MessageBox(props: { session: Session }) {
               onClick={() => setDialog({ kind: "tasks", session: id })}
             >
               <span class={`dot ${agentDot()}`} />
-              {t("tasks")}
+              <span class="pick-name">{t("tasks")}</span>
               <Show when={activeAgents() > 0}>
                 <span class="count">{activeAgents()}</span>
               </Show>
@@ -978,7 +980,7 @@ export function MessageBox(props: { session: Session }) {
             onOpen={() => void learn()}
             items={modelItems}
           >
-            <span dir="ltr">{modelName()}</span>
+            <span class="pick-name" dir="ltr">{modelName()}</span>
             <Show when={props.session.effort}>
               {(effort) => <span class="effort">{effortName(effort())}</span>}
             </Show>
@@ -1022,7 +1024,7 @@ export function MessageBox(props: { session: Session }) {
             icon="waves"
             label={t(voiceOn() ? "voiceOff" : "voiceOn")}
             pressed={voiceOn()}
-            class={speaking() && voiceOn() ? "speaking" : ""}
+            class={speaking() && voiceOn() ? "voice speaking" : "voice"}
             onClick={toggleVoice}
           />
           <Menu
@@ -1038,7 +1040,7 @@ export function MessageBox(props: { session: Session }) {
               }))
             }
           >
-            {t(profile())}
+            <span class="pick-name">{t(profile())}</span>
           </Menu>
           <Show when={busy()}>
             <IconButton icon="stop" label={`${t("stop")} (Esc)`} class="stop" onClick={interrupt} />

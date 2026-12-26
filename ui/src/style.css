@@ -1923,7 +1923,7 @@ button.path {
 }
 .box-bar {
   display: flex;
-  flex-wrap: wrap; /* In a very narrow pane a second row is better than a cut button. */
+  /* Always one row: the names give way first, and the container rules below hide the rest. */
   align-items: center;
   gap: 4px;
   padding: 3px 6px 6px;
@@ -2135,9 +2135,18 @@ button.path {
   gap: 5px;
   flex: none;
 }
+/* Only the model's name is cut short. The mode is a safety setting and stays readable. */
 .box-bar .pick.model {
   flex: 0 1 auto;
-  max-width: 100%;
+  min-width: 0;
+}
+.pick-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.box-bar .space {
+  min-width: 0;
 }
 .pick .effort {
   color: var(--faint);
@@ -2184,18 +2193,6 @@ button.path {
 }
 .speaking .icon {
   animation: pulse 0.5s steps(3) infinite alternate;
-}
-@container (width < 520px) {
-  .cache,
-  .pick .effort,
-  .box-bar .count {
-    display: none;
-  }
-}
-@container (width < 400px) {
-  .pick.tasks {
-    display: none;
-  }
 }
 
 /* Approvals */
@@ -3639,9 +3636,9 @@ select {
   border-color: var(--brand);
 }
 .box-bar .send {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   background: var(--brand);
   color: #fff;
 }
@@ -4053,4 +4050,105 @@ textarea.typed.suggested::placeholder {
 }
 .start-one .pill {
   align-self: flex-start;
+}
+
+/* ----- a narrow chat ----- */
+
+/* These follow the width of the pane, not of the window. They stand last, so they win over the
+   rules above. Whatever is hidden can still be reached: from "/", or with its keys. */
+@container (width < 560px) {
+  .cache,
+  .pick .effort {
+    display: none;
+  }
+  .rows,
+  .composer {
+    padding-inline: 12px;
+  }
+  .composer {
+    padding-bottom: 10px;
+  }
+  .row.user {
+    max-width: 92%;
+  }
+}
+@container (width < 440px) {
+  .box-bar {
+    gap: 2px;
+    padding: 2px 5px 5px;
+  }
+  .box-bar .icon-button {
+    width: 20px;
+    height: 20px;
+  }
+  .box-bar .pick {
+    height: 20px;
+    padding-inline: 5px;
+  }
+  .pick.tasks .pick-name {
+    display: none;
+  }
+  .box-bar .send {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+  .rows,
+  .composer {
+    padding-inline: 8px;
+  }
+  .composer {
+    padding-bottom: 8px;
+  }
+  .message-box {
+    border-radius: 11px;
+  }
+  .message-box textarea {
+    padding: 8px 9px 3px;
+  }
+  .row.user {
+    padding: 6px 10px;
+  }
+  .chat-head {
+    padding-inline: 10px 6px;
+  }
+}
+@container (width < 340px) {
+  .box-bar .voice:not([aria-pressed="true"]),
+  .pick.tasks,
+  .tab-hint {
+    display: none;
+  }
+  .box-bar .send {
+    width: 20px;
+    height: 20px;
+  }
+  .box-bar .icon.codicon {
+    font-size: 14px;
+  }
+  .row.user {
+    max-width: 100%;
+  }
+  .waiting {
+    gap: 5px;
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+}
+@container (width < 250px) {
+  .box-bar .context,
+  .box-bar .microphone:not(.recording) {
+    display: none;
+  }
+  .box-bar .pick {
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+}
+
+/* In a low window the bar on the side gets shorter buttons, so that the last one is not cut. */
+@media (max-height: 620px) {
+  .activity-bar .icon-button {
+    height: 36px;
+  }
 }
