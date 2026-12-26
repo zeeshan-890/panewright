@@ -60,6 +60,7 @@ fn is_slow(call: &Call) -> bool {
             | Call::ReviewBefore { .. }
             | Call::SetFast { .. }
             | Call::TakeBack { .. }
+            | Call::SendNow { .. }
             | Call::MoveToBackground { .. }
             | Call::CloseSession { .. }
             | Call::RemoveProject { .. }

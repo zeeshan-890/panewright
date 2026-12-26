@@ -27,6 +27,7 @@ import type { Details } from "./generated/Details";
 import type { Image } from "./generated/Image";
 import type { Profile } from "./generated/Profile";
 import type { Session } from "./generated/Session";
+import type { TakenBack } from "./generated/TakenBack";
 import type { Topic } from "./generated/Topic";
 import { Icon, IconButton, Menu, type MenuItem } from "./parts";
 import { FileIcon } from "./fileIcons";
@@ -257,10 +258,21 @@ export function MessageBox(props: { session: Session }) {
   };
   const interrupt = () => void attempt({ call: "interrupt", session: id });
 
-  const takeBack = async (message: string, keep: boolean) => {
-    const taken = await attempt<string | null>({ call: "takeBack", session: id, message });
-    if (taken === null) toast(t("tooLate"));
-    else if (taken && keep) compose([taken, text()].filter(Boolean).join("\n\n"));
+  /** Takes messages out of the queue, and puts them in front of what is in the box if kept. */
+  const takeBack = async (messages: string[], keep: boolean) => {
+    const back: TakenBack[] = [];
+    for (const message of messages) {
+      const taken = await attempt<TakenBack | null>({ call: "takeBack", session: id, message });
+      if (taken) back.push(taken);
+      else if (taken === null) toast(t("tooLate"));
+    }
+    if (!keep || !back.length) return;
+    compose([...back.map((one) => one.text), text()].filter((one) => one.trim()).join("\n"));
+    setImages((list) => [...back.flatMap((one) => one.images), ...list]);
+  };
+  /** Stops the current step. Claude then reads the whole queue at once, like in the CLI. */
+  const sendNow = async (message: string) => {
+    if ((await attempt<boolean>({ call: "sendNow", session: id, message })) === false) toast(t("tooLate"));
   };
 
   // ----- talking -----
@@ -663,7 +675,12 @@ export function MessageBox(props: { session: Session }) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
-      void send();
+      const [queued] = props.session.waiting;
+      const empty = !text().trim() && !images().length && !files().length;
+      void (empty && queued ? sendNow(queued.id) : send());
+    } else if (event.key === "ArrowUp" && !event.shiftKey && !box.selectionEnd && props.session.waiting.length) {
+      event.preventDefault();
+      void takeBack(props.session.waiting.map((message) => message.id), true);
     } else if (event.key === "ArrowUp" && !text()) {
       const items = conversations[id]?.items ?? [];
       const last = items.findLast((item) => item.body.kind === "user")?.body;
@@ -767,21 +784,15 @@ export function MessageBox(props: { session: Session }) {
       </Show>
       <For each={props.session.waiting}>
         {(message) => (
-          <div class="waiting" classList={{ early: message.early }}>
+          <div class="waiting">
             <span class="target" dir="auto">
               {message.text || t("images", { n: message.images })}
             </span>
-            <span class="queued-tag">{t(message.early ? "queuedEarly" : "queued")}</span>
+            <span class="queued-tag">{t("queued")}</span>
             <span class="queued-actions">
-              <IconButton icon="trash" label={t("removeWaiting")} onClick={() => void takeBack(message.id, false)} />
-              <IconButton icon="edit" label={t("editWaiting")} onClick={() => void takeBack(message.id, true)} />
-              <Show when={!message.early}>
-                <IconButton
-                  icon="send"
-                  label={t("sendNow")}
-                  onClick={() => void attempt({ call: "moveUp", session: id, message: message.id })}
-                />
-              </Show>
+              <IconButton icon="trash" label={t("removeWaiting")} onClick={() => void takeBack([message.id], false)} />
+              <IconButton icon="edit" label={t("editWaiting")} onClick={() => void takeBack([message.id], true)} />
+              <IconButton icon="send" label={t("sendNow")} onClick={() => void sendNow(message.id)} />
             </span>
           </div>
         )}
@@ -898,7 +909,7 @@ export function MessageBox(props: { session: Session }) {
           ref={box}
           class="typed"
           rows="1"
-          placeholder={ghost() ?? t(busy() ? "messageQueue" : "message")}
+          placeholder={ghost() ?? t(props.session.waiting.length ? "queueKeys" : busy() ? "messageQueue" : "message")}
           classList={{ suggested: !!ghost() }}
           aria-label={t("message")}
           aria-description={ghost() ? t("suggestionTip") : undefined}

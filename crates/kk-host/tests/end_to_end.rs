@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use kk_host::{Host, Options, pipe_name, serve};
 use kk_ipc::{
-    Act, ActionFilter, Actions, Answer, Body, Call, Frame, FromHost, GitAct, HostEvent, Item,
-    McpAct, Page, Phase, Profile, Prompt, Saving, Schedule, Session, State, ToHost, Topic, VERSION,
+    Act, ActionFilter, Actions, Answer, Body, Call, Frame, FromHost, GitAct, HostEvent, Image, Item,
+    McpAct, Page, Phase, Profile, Prompt, Saving, Schedule, Session, State, TakenBack, ToHost, Topic, VERSION,
     read_any, read_frame, write_frame,
 };
 use serde_json::Value;
@@ -305,16 +305,30 @@ async fn messages_wait_and_can_be_taken_back() {
 
     let message = window.session().waiting[0].id.clone();
     let back = Call::TakeBack { session: session.clone(), message: message.clone() };
-    assert_eq!(window.call(back.clone()).await.unwrap(), "first");
+    assert_eq!(window.call(back.clone()).await.unwrap()["text"], "first");
     assert!(window.call(back).await.unwrap().is_null(), "taken back twice");
+    let late = Call::SendNow { session: session.clone(), message };
+    assert_eq!(window.call(late).await.unwrap(), false);
 
-    let message = window.session().waiting.last().unwrap().id.clone();
-    window.call(Call::MoveUp { session: session.clone(), message: message.clone() }).await.unwrap();
-    // The slow step goes on; only the message is sent again, under a new id.
+    // A picture comes back with its message.
+    let image = Image { media_type: "image/png".into(), data: "aGk=".into() };
+    let send =
+        Call::Send { session: session.clone(), text: "look".into(), images: vec![image.clone()] };
+    window.call(send).await.unwrap();
     window
-        .until("moved", |w| w.session().waiting.last().is_some_and(|moved| moved.id != message))
+        .until("the picture", |w| w.session().waiting.last().is_some_and(|last| last.images == 1))
         .await;
+    let message = window.session().waiting.last().unwrap().id.clone();
+    let taken = window.call(Call::TakeBack { session: session.clone(), message }).await.unwrap();
+    let taken: TakenBack = serde_json::from_value(taken).unwrap();
+    assert_eq!(taken, TakenBack { text: "look".into(), images: vec![image] });
+
+    let message = window.session().waiting[0].id.clone();
+    let now = std::time::Instant::now();
+    let sent = window.call(Call::SendNow { session: session.clone(), message }).await.unwrap();
+    assert_eq!(sent, true);
     window.until("both answers", |w| w.session().turns == 2).await;
+    assert!(now.elapsed() < Duration::from_secs(3), "the slow step was not stopped");
     let expected = ["user: second", "claude: You said: second"];
     window.until("the rows", |w| w.texts().get(2..).is_some_and(|rows| rows == expected)).await;
     assert!(window.session().waiting.is_empty());

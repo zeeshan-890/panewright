@@ -309,8 +309,14 @@ fn control(desk: &Arc<Mutex<Desk>>, message: &Value) {
     let request = message.get("request").unwrap_or(&empty);
     let result = match request.get("subtype").and_then(Value::as_str) {
         Some("interrupt") => {
-            lock(desk).busy = false;
-            Ok(json!({}))
+            let mut desk = lock(desk);
+            let id = request.get("message_uuid");
+            if id.is_some() && !desk.waiting.iter().any(|waiting| waiting.get("uuid") == id) {
+                Ok(json!({"send_now": "nothing_waiting"}))
+            } else {
+                desk.busy = false;
+                Ok(json!({"send_now": id.map(|_| "stopped")}))
+            }
         }
         Some("cancel_async_message") => {
             let mut desk = lock(desk);

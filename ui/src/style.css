@@ -2081,9 +2081,6 @@ button.path {
   max-height: 6em;
   overflow-y: auto;
 }
-.waiting.early {
-  border-color: var(--link);
-}
 .queued-tag {
   flex: none;
   color: var(--faint);

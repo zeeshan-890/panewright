@@ -19,7 +19,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 /// Raised when either side could misread the other. A mismatch is refused at connection.
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -192,7 +192,7 @@ pub enum Call {
     },
     /// Lets the session that uses the PC go on after the user paused it.
     ContinueDesktop,
-    /// Takes a waiting message out of the queue. Returns its text, or null if it was too late.
+    /// Takes a waiting message out of the queue. Returns `TakenBack`, or null if it was too late.
     TakeBack {
         session: String,
         message: String,
@@ -203,9 +203,9 @@ pub enum Call {
         session: String,
         tool: String,
     },
-    /// Moves a waiting message up: Claude reads it at its next step, and the step under way is
-    /// not stopped. Without this a waiting message is read when the turn has ended.
-    MoveUp {
+    /// Stops the step under way, so that Claude reads the waiting messages now: this one and all
+    /// others. Without this they are read when the step has ended. Returns false if too late.
+    SendNow {
         session: String,
         message: String,
     },
@@ -478,7 +478,7 @@ pub enum Call {
     Quit,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "../../../ui/src/generated/")]
 pub struct Image {
@@ -834,8 +834,15 @@ pub struct Queued {
     pub id: String,
     pub text: String,
     pub images: u32,
-    /// Already moved up: Claude reads it at its next step.
-    pub early: bool,
+}
+
+/// A waiting message that Claude will not read, to be edited in the message box.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../../ui/src/generated/")]
+pub struct TakenBack {
+    pub text: String,
+    pub images: Vec<Image>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

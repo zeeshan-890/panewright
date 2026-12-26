@@ -55,7 +55,7 @@ Same abilities as the VS Code extension.
 | C1 | Live conversation: text, thinking, tool calls, command output, diffs, subagents, to-do lists | Every message type in the recorded fixtures has a proper view; unknown ones show as a raw row |
 | C2 | Message box: multiple lines, `/` for commands and skills, `@` for files, history, draft saved | A draft survives a UI crash |
 | C3 | Attach files, pasted images, screenshots, selected code or terminal text | An image pasted with Ctrl+V reaches Claude |
-| C4 | Queue messages while Claude works: they are read when the turn ends. Edit or cancel them, or move one up so that Claude reads it at its next step, without stopping the current one. Esc interrupts | Stopping shows within 1 second |
+| C4 | Queue messages while Claude works, as in the CLI: Claude reads them all when its current step ends. Edit or remove each one, or send now, which stops the step. Up in the empty box takes the whole queue back for editing; Enter in the empty box sends it now. Esc interrupts, and Claude then reads the queue | Stopping shows within 1 second |
 | C5 | Choose model, effort, thinking and fast mode | Choices come from the CLI, never a fixed list |
 | C6 | Session list: search, rename, group, archive, resume, fork, export | The list opens under 300 ms with 439 saved sessions |
 | C7 | Rewind code, conversation or both to an earlier message | Shows affected files first and states that shell commands are not undone |

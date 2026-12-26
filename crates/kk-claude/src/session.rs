@@ -268,9 +268,12 @@ impl SessionHandle {
         Ok(answer.get("backgrounded").and_then(Value::as_bool).unwrap_or(true))
     }
 
-    /// Sends a message that Claude reads when the running turn has ended, not before.
-    pub async fn send_later(&self, id: &str, content: Value) -> Result<(), SessionError> {
-        self.write(outgoing::user_message_later(id, content)).await
+    /// Stops the step under way, so that Claude reads the waiting messages at once: this one and
+    /// all others. False if this one was no longer waiting.
+    pub async fn send_now(&self, id: &str) -> Result<bool, SessionError> {
+        let fields = json!({"send_now": true, "message_uuid": id});
+        let answer = self.request("interrupt", fields, Duration::from_secs(10)).await?;
+        Ok(answer.get("send_now").and_then(Value::as_str) != Some("nothing_waiting"))
     }
 
     /// Removes a message that Claude has not read yet. False if it was too late.

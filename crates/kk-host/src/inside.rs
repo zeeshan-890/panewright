@@ -92,16 +92,25 @@ impl Host {
 
     pub async fn take_back(&self, session: &str, message: String) -> Result<Value, String> {
         // Asked first, because the CLI can report the removal before it answers.
-        let text = self.tell(session, Command::Waiting(message.clone())).await?;
-        if text.is_null() {
-            return Ok(text);
+        let taken = self.tell(session, Command::Waiting(message.clone())).await?;
+        if taken.is_null() {
+            return Ok(taken);
         }
         let handle = self.borrow(session).await?;
         if !handle.take_back(&message).await.map_err(|error| error.to_string())? {
             return Ok(Value::Null);
         }
         self.tell(session, Command::Taken(message)).await?;
-        Ok(text)
+        Ok(taken)
+    }
+
+    pub async fn send_now(&self, session: &str, message: &str) -> Result<Value, String> {
+        if self.tell(session, Command::Waiting(message.to_owned())).await?.is_null() {
+            return Ok(Value::Bool(false));
+        }
+        let handle = self.borrow(session).await?;
+        self.desktop.release(session);
+        handle.send_now(message).await.map(Value::Bool).map_err(|error| error.to_string())
     }
 
     // ----- going back -----

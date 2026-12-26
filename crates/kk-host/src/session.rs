@@ -51,12 +51,10 @@ pub enum Command {
     SetDesktop(bool),
     /// Start the process again once it is idle, because its tools changed.
     Renew,
-    /// The text of a waiting message.
+    /// A waiting message as `TakenBack`, or null.
     Waiting(String),
     /// Removes a message from the waiting list.
     Taken(String),
-    /// Makes a waiting message be read at the next step, without stopping the one under way.
-    MoveUp(String),
     /// The address of the session while Remote Control is on.
     Remote(Option<String>),
     /// Gives access to the running process, and starts it first if needed.
@@ -107,7 +105,17 @@ struct Outgoing {
     text: String,
     images: u32,
     content: Value,
-    early: bool,
+}
+
+impl Outgoing {
+    fn taken_back(&self) -> Value {
+        let blocks = self.content.as_array().into_iter().flatten();
+        let images: Vec<Value> = blocks
+            .filter_map(|block| block.get("source"))
+            .map(|source| json!({"mediaType": source.get("media_type"), "data": source.get("data")}))
+            .collect();
+        json!({"text": self.text, "images": images})
+    }
 }
 
 pub struct Actor {
@@ -264,7 +272,7 @@ impl Actor {
             }
             Command::Waiting(id) => {
                 let waiting = self.waiting.iter().find(|message| message.id == id);
-                return Ok(waiting.map_or(Value::Null, |message| message.text.clone().into()));
+                return Ok(waiting.map_or(Value::Null, Outgoing::taken_back));
             }
             Command::Send { text, images } => self.send(text, images).await,
             Command::Wake => {
@@ -276,7 +284,6 @@ impl Actor {
                 self.background(|handle| async move { handle.interrupt().await });
                 Ok(())
             }
-            Command::MoveUp(id) => self.move_up(&id).await,
             Command::Rename(title) => {
                 self.title = title.trim().chars().take(200).collect();
                 let title = self.title.clone();
@@ -462,14 +469,14 @@ impl Actor {
         let count = images.len() as u32;
         let content = Value::Array(content);
         let id = uuid::Uuid::new_v4().to_string();
-        let message = Outgoing { id, text, images: count, content, early: false };
+        let message = Outgoing { id, text, images: count, content };
         self.save();
         let ready = self.live.as_ref().is_some_and(|live| live.ready) && !self.closing;
         if ready && self.working() {
-            // The CLI queues it for the end of the turn. It can be taken back until Claude
-            // reads it, or moved up.
+            // Claude reads it when the step under way has ended, and it can be taken back until
+            // then.
             let live = self.live.as_mut().ok_or("The session has ended.")?;
-            let sent = live.handle.send_later(&message.id, message.content.clone()).await;
+            let sent = live.handle.send(&message.id, message.content.clone()).await;
             sent.map_err(|error| error.to_string())?;
             self.waiting.push(message);
             return Ok(());
@@ -488,30 +495,6 @@ impl Actor {
         self.host.board.transcript(&self.id, |transcript| {
             transcript.user(&message.id, &message.text, message.images);
         });
-    }
-
-    /// The CLI has no way to move a message up without stopping the turn, so it is taken back
-    /// and sent again without a priority, which Claude reads at its next step.
-    async fn move_up(&mut self, id: &str) -> Result<(), String> {
-        let Some(position) = self.waiting.iter().position(|message| message.id == id) else {
-            return Ok(());
-        };
-        let live = self.live.as_ref().ok_or("The session has ended.")?;
-        // False if Claude read it meanwhile, and then nothing is left to do.
-        if !live.handle.take_back(id).await.map_err(|error| error.to_string())? {
-            return Ok(());
-        }
-        // Events are read between commands, so the entry is still where it was.
-        let Some(mut message) = (position < self.waiting.len()).then(|| self.waiting.remove(position))
-        else {
-            return Ok(());
-        };
-        // A new id: the old one was reported as cancelled and must not be reused.
-        message.id = uuid::Uuid::new_v4().to_string();
-        message.early = true;
-        let sent = live.handle.send(&message.id, message.content.clone()).await;
-        self.waiting.insert(position.min(self.waiting.len()), message);
-        sent.map_err(|error| error.to_string())
     }
 
     /// A waiting message was read or dropped.
@@ -927,7 +910,8 @@ impl Actor {
 
     fn renew_if_idle(&mut self) {
         let state = self.live.as_ref().map(|live| live.tracker.state());
-        if self.renew && state == Some(SessionState::Idle) {
+        // Between two turns the CLI may be about to read a waiting message.
+        if self.renew && state == Some(SessionState::Idle) && self.waiting.is_empty() {
             self.end_process();
         }
     }
@@ -1085,7 +1069,6 @@ impl Actor {
                     id: message.id.clone(),
                     text: message.text.chars().take(500).collect(),
                     images: message.images,
-                    early: message.early,
                 })
                 .collect(),
             tasks: self.tasks.clone(),

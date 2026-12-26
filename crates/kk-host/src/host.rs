@@ -307,9 +307,7 @@ impl Host {
             Call::MoveToBackground { session, tool } => {
                 self.move_to_background(&session, &tool).await
             }
-            Call::MoveUp { session, message } => {
-                self.tell(&session, Command::MoveUp(message)).await
-            }
+            Call::SendNow { session, message } => self.send_now(&session, &message).await,
             Call::PreviewRewind { session, message } => {
                 self.preview_rewind(&session, &message).await
             }
