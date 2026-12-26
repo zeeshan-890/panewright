@@ -19,7 +19,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 /// Raised when either side could misread the other. A mismatch is refused at connection.
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -910,6 +910,12 @@ pub struct Item {
     /// The tool call of the subagent that produced this row.
     pub parent: Option<String>,
     pub body: Body,
+    /// When it was written or began, in milliseconds since 1970. Missing if the CLI did not save it.
+    #[ts(type = "number | null")]
+    pub at: Option<u64>,
+    /// When the tool call had its result.
+    #[ts(type = "number | null")]
+    pub ended: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

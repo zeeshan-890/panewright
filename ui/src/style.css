@@ -3615,18 +3615,53 @@ select {
   border-radius: 14px;
   background: var(--raised);
 }
+/* The room for the time and the button is always there, so nothing moves when they appear. It is
+   inside the row, because a row cuts off what stands outside it. */
 .row.text {
-  position: relative;
+  margin-bottom: 0;
 }
-.row.text > .copy {
-  position: absolute;
-  inset-inline-end: 0;
-  bottom: -18px;
+.row-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+}
+.row-foot .copy {
+  width: 20px;
+  height: 20px;
+}
+.stamp {
+  display: flex;
+  gap: 8px;
+  flex: none;
+  margin-inline-start: auto;
+  font: 11px/16px "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  color: var(--faint);
+}
+.stamp,
+.row-foot .copy {
   opacity: 0;
 }
-.row.text:hover > .copy,
-.row.text > .copy:focus-visible {
+.row:is(.user, .text):hover .stamp,
+.tool-head:is(:hover, :focus-visible) .stamp,
+.row.tool:hover > .tool-head .stamp,
+.row.text:hover .copy,
+.row-foot .copy:focus-visible {
   opacity: 1;
+}
+.stamp .took {
+  color: var(--text);
+}
+/* Under the bubble, in the space to the next row. */
+.row.user {
+  content-visibility: visible;
+  margin-bottom: 20px;
+}
+.row.user > .stamp {
+  position: absolute;
+  inset-inline-end: 6px;
+  bottom: -18px;
 }
 
 .message-box {
@@ -4085,7 +4120,8 @@ textarea.typed.suggested::placeholder {
     height: 20px;
     padding-inline: 5px;
   }
-  .pick.tasks .pick-name {
+  .pick.tasks .pick-name,
+  .tool-head .stamp .clock {
     display: none;
   }
   .box-bar .send {

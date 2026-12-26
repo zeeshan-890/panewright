@@ -3,9 +3,12 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
+use kk_claude::facts;
 use kk_ipc::{Body, Item};
 use kk_proto::{Incoming, StreamKind};
 use serde_json::{Value, json};
+
+use crate::host::now_ms;
 
 /// Shown when the user stopped a turn. A text with `@` names a translated one.
 const INTERRUPTED: &str = "@interrupted";
@@ -39,6 +42,16 @@ pub struct Transcript {
     tools: HashMap<String, u64>,
     /// Rows still being written, by the subagent they belong to.
     open: HashMap<Option<String>, Vec<Open>>,
+    clock: Clock,
+}
+
+/// What time the rows get that are added or finished now.
+#[derive(Debug, Default, Clone, Copy)]
+enum Clock {
+    #[default]
+    Now,
+    /// While saved records are read. A record without a time must not look new.
+    Saved(Option<u64>),
 }
 
 #[derive(Debug)]
@@ -82,9 +95,11 @@ impl Transcript {
     pub fn load(&mut self, records: &[Value], earlier: Option<u64>) {
         self.clear();
         for record in records {
+            self.clock = Clock::Saved(facts::written_at(record));
             self.record(record);
         }
         self.finish_open();
+        self.clock = Clock::Now;
         self.earlier = earlier;
     }
 
@@ -122,6 +137,13 @@ impl Transcript {
         }
     }
 
+    fn time(&self) -> Option<u64> {
+        match self.clock {
+            Clock::Now => Some(now_ms()),
+            Clock::Saved(time) => time,
+        }
+    }
+
     fn push(&mut self, parent: Option<String>, body: Body) -> u64 {
         self.revision += 1;
         let seq = self.next_seq;
@@ -129,7 +151,8 @@ impl Transcript {
         if let Body::Tool { id, .. } = &body {
             self.tools.insert(id.clone(), seq);
         }
-        self.items.push_back((self.revision, Item { seq, parent, body }));
+        let at = self.time();
+        self.items.push_back((self.revision, Item { seq, parent, body, at, ended: None }));
         if self.items.len() > MAX_ITEMS
             && let Some((_, Item { body: Body::Tool { id, .. }, .. })) = self.items.pop_front()
         {
@@ -139,12 +162,16 @@ impl Transcript {
     }
 
     fn change(&mut self, seq: u64, edit: impl FnOnce(&mut Body)) {
+        self.change_item(seq, |item| edit(&mut item.body));
+    }
+
+    fn change_item(&mut self, seq: u64, edit: impl FnOnce(&mut Item)) {
         let first = self.items.front().map_or(0, |(_, item)| item.seq);
         let Some(index) = seq.checked_sub(first) else { return };
         if let Some((revision, item)) = self.items.get_mut(index as usize) {
             self.revision += 1;
             *revision = self.revision;
-            edit(&mut item.body);
+            edit(item);
         }
     }
 
@@ -204,9 +231,12 @@ impl Transcript {
                     let mut input = block.get("input").cloned().unwrap_or_default();
                     clamp_all(&mut input);
                     if let Some(seq) = self.tools.get(&id).copied() {
-                        self.change(seq, |body| {
-                            if let Body::Tool { input: slot, .. } = body {
+                        let at = self.time();
+                        self.change_item(seq, |item| {
+                            if let Body::Tool { input: slot, .. } = &mut item.body {
                                 *slot = input;
+                                // Until now Claude was writing the input. The call begins here.
+                                item.at = at;
                             }
                         });
                         continue;
@@ -300,10 +330,12 @@ impl Transcript {
             text.push('\n');
         }
         let is_error = block.get("is_error").and_then(Value::as_bool) == Some(true);
-        self.change(seq, |body| {
-            if let Body::Tool { output, failed, .. } = body {
+        let ended = self.time();
+        self.change_item(seq, |item| {
+            if let Body::Tool { output, failed, .. } = &mut item.body {
                 *output = Some(clamp(text.trim_end()));
                 *failed = is_error;
+                item.ended = ended;
             }
         });
     }
@@ -485,6 +517,24 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn rows_know_when_they_began_and_ended() {
+        let tool = json!({"type": "assistant", "timestamp": "2026-12-24T19:14:11.908Z", "message":
+            {"content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {}}]}});
+        let result = json!({"type": "user", "timestamp": "2026-12-24T19:14:15.408Z", "message":
+            {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]}});
+        let undated = json!({"type": "user", "message": {"content": "hello"}});
+        let mut transcript = Transcript::default();
+        transcript.load(&[tool, result, undated], None);
+        let times = |at: usize| (transcript.items[at].1.at, transcript.items[at].1.ended);
+        assert_eq!(times(0), (Some(1_798_139_651_908), Some(1_798_139_655_408)));
+        assert_eq!(times(1), (None, None), "an old row without a time must not look new");
+
+        let before = now_ms();
+        transcript.user("a", "new", 0);
+        assert!(transcript.items[2].1.at >= Some(before));
     }
 
     #[test]

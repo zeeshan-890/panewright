@@ -8,4 +8,12 @@ export type Item = { seq: number,
 /**
  * The tool call of the subagent that produced this row.
  */
-parent: string | null, body: Body, };
+parent: string | null, body: Body, 
+/**
+ * When it was written or began, in milliseconds since 1970. Missing if the CLI did not save it.
+ */
+at: number | null, 
+/**
+ * When the tool call had its result.
+ */
+ended: number | null, };

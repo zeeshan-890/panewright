@@ -167,6 +167,8 @@ const en = {
   queue: "Queue",
   next: "Next",
   queued: "Queued",
+  took: "Took {n}",
+  underSecond: "<1s",
   interrupted: "Stopped by you.",
   compacted: "The conversation was compacted.",
   taskFinished: "A background task finished.",

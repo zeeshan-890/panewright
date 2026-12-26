@@ -23,7 +23,7 @@ import type { Item } from "./generated/Item";
 import type { Session } from "./generated/Session";
 import { Icon, IconButton, Menu } from "./parts";
 import { attempt, call, conversations, loadEarlier, messagesOnly, session, setDialog, toast } from "./store";
-import { plain, said, t } from "./text";
+import { elapsed, language, plain, said, t } from "./text";
 import {
   ToolInput,
   ToolOutput,
@@ -52,6 +52,45 @@ function useAtWork() {
 }
 
 type Of<K extends Body["kind"]> = Extract<Body, { kind: K }>;
+
+/** The time of a row, seen while the pointer is on it. A tool call also tells how long it took. */
+function Stamp(props: { item: Item }) {
+  const show = (time: number, how: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language(), how).format(time);
+  const clock = (time: number) =>
+    show(time, {
+      ...(time < new Date().setHours(0, 0, 0, 0) && { month: "short", day: "numeric" }),
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  const took = (at: number) => {
+    const { ended } = props.item;
+    if (ended === null) return "";
+    const time = ended - at;
+    if (time < 1000) return t("underSecond");
+    const seconds = Math.floor(time / 1000) % 60;
+    // Minutes alone are too rough for a command.
+    return elapsed(time) + (time >= 60_000 && time < 3_600_000 && seconds ? ` ${seconds}s` : "");
+  };
+  return (
+    <Show when={props.item.at}>
+      {(at) => (
+        <time
+          class="stamp"
+          dateTime={new Date(at()).toISOString()}
+          title={[show(at(), { dateStyle: "full", timeStyle: "medium" }), took(at()) && t("took", { n: took(at()) })]
+            .filter(Boolean)
+            .join("\n")}
+        >
+          <Show when={took(at())}>
+            <span class="took">{took(at())}</span>
+          </Show>
+          <span class="clock">{clock(at())}</span>
+        </time>
+      )}
+    </Show>
+  );
+}
 
 /** A command or agent that Claude waits for can be left to go on by itself. */
 const CAN_BACKGROUND = new Set(["Bash", "PowerShell", "Agent", "Task"]);
@@ -128,7 +167,7 @@ function ToolPicture(props: { path: string }) {
   );
 }
 
-function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
+function ToolRow(props: { item: Item; body: Of<"tool">; inner: Item[] }) {
   const [open, setOpen] = createSignal(false);
   const atWork = useAtWork();
   const input = () => asInput(props.body.input);
@@ -185,6 +224,7 @@ function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
         <Show when={command() && props.body.output === null}>
           <span class="pill">{t("commandRunning")}</span>
         </Show>
+        <Stamp item={props.item} />
         <Icon name="chevron" />
       </button>
       <Show when={command()}>
@@ -242,7 +282,7 @@ function ToolRow(props: { body: Of<"tool">; inner: Item[] }) {
   );
 }
 
-function Thinking(props: { body: Of<"thinking"> }) {
+function Thinking(props: { item: Item; body: Of<"thinking"> }) {
   const [open, setOpen] = createSignal(false);
   const atWork = useAtWork();
   return (
@@ -250,6 +290,7 @@ function Thinking(props: { body: Of<"thinking"> }) {
       <button type="button" class="tool-head" aria-expanded={open()} onClick={() => setOpen(!open())}>
         <span class={`dot ${props.body.done || !atWork() ? "" : "active"}`} />
         <span>{t(props.body.done ? "thought" : "thinking")}</span>
+        <Stamp item={props.item} />
         <Show when={props.body.text}>
           <Icon name="chevron" />
         </Show>
@@ -319,6 +360,7 @@ function Row(props: { item: Item; inner: Item[] }) {
           <div class="row user">
             <Typed text={body().text} />
             <MessageMenu body={body()} />
+            <Stamp item={props.item} />
             <Show when={body().images > 0}>
               <div class="faint">
                 {body().images === 1 ? t("image") : t("images", { n: body().images })}
@@ -332,13 +374,16 @@ function Row(props: { item: Item; inner: Item[] }) {
           <Show when={body().text.trim()}>
             <div class="row text">
               <Markdown text={body().text} />
-              <IconButton icon="copy" label={t("copy")} class="copy" onClick={() => void copyText(body().text)} />
+              <div class="row-foot">
+                <IconButton icon="copy" label={t("copy")} class="copy" onClick={() => void copyText(body().text)} />
+                <Stamp item={props.item} />
+              </div>
             </div>
           </Show>
         )}
       </Match>
-      <Match when={is("thinking")}>{(body) => <Thinking body={body()} />}</Match>
-      <Match when={is("tool")}>{(body) => <ToolRow body={body()} inner={props.inner} />}</Match>
+      <Match when={is("thinking")}>{(body) => <Thinking item={props.item} body={body()} />}</Match>
+      <Match when={is("tool")}>{(body) => <ToolRow item={props.item} body={body()} inner={props.inner} />}</Match>
       <Match when={is("notice")}>
         {(body) => (
           <div class="row notice" classList={{ error: body().error }} dir="auto">

@@ -101,6 +101,34 @@ pub fn message_fate(raw: &Value) -> Option<(&str, Fate)> {
     }
 }
 
+/// The `timestamp` of a record, such as `2026-12-24T19:14:11.908Z`, in milliseconds since 1970.
+/// The CLI always writes UTC. Any other shape gives nothing rather than a wrong time.
+pub fn written_at(raw: &Value) -> Option<u64> {
+    let text = raw.get("timestamp")?.as_str()?.strip_suffix('Z')?;
+    let (date, time) = text.split_once('T')?;
+    let numbers = |text: &str, mark: char| -> Option<[u64; 3]> {
+        let parts: Option<Vec<u64>> = text.split(mark).map(|part| part.parse().ok()).collect();
+        parts?.try_into().ok()
+    };
+    let (time, fraction) = time.split_once('.').unwrap_or((time, "0"));
+    let ([year, month, day], [hour, minute, second]) = (numbers(date, '-')?, numbers(time, ':')?);
+    let millis: u64 = format!("{fraction:0<3}").get(..3)?.parse().ok()?;
+    let valid = (1970..10_000).contains(&year)
+        && (1..=12).contains(&month)
+        && (1..=31).contains(&day)
+        && hour < 24
+        && minute < 60
+        && second <= 60;
+    if !valid {
+        return None;
+    }
+    // Days since 1970 of a date in the Gregorian calendar, with years that begin in March.
+    let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+    let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 1;
+    let seconds = (days.checked_sub(719_468)? * 24 + hour) * 3600 + minute * 60 + second;
+    Some(seconds * 1000 + millis)
+}
+
 /// The effort in use, from `get_settings`.
 pub fn effort(settings: &Value) -> Option<String> {
     settings.pointer("/applied/effort")?.as_str().map(str::to_owned)
