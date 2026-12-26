@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -66,6 +67,8 @@ pub struct Host {
     sessions: Mutex<HashMap<String, mpsc::Sender<Message>>>,
     log: Arc<Mutex<ActionLog>>,
     cli: AsyncMutex<Option<CliBinary>>,
+    /// Whether Claude Code is set to use Chrome in every session.
+    chrome_default: AtomicBool,
     /// Which servers run under which configuration. Found by asking the CLI, once per host run.
     learned: AsyncMutex<Vec<(McpConfig, Servers)>>,
     /// Servers on this PC that the CLI starts because their settings were not found.
@@ -93,6 +96,13 @@ pub fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string().chars().take(12).collect()
 }
 
+/// The CLI applies its "Chrome on by default" setting only in a terminal, so the app has to pass
+/// it on. Without a readable setting, Chrome stays off.
+fn chrome_by_default(config: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(config)
+        .is_ok_and(|config| config.get("claudeInChromeDefaultEnabled") == Some(&Value::Bool(true)))
+}
+
 fn view(project: &SavedProject) -> Project {
     let name = Path::new(&project.folder).file_name();
     let name = name.map_or(project.folder.clone(), |name| name.to_string_lossy().into_owned());
@@ -118,6 +128,7 @@ impl Host {
         let file = StateFile::new(&options.data);
         let saved = file.load();
         let reviews = Reviews::load(&options.data);
+        let config = std::fs::read(options.home.join(".claude.json")).unwrap_or_default();
         let state = State {
             reviews: reviews.list().to_vec(),
             projects: saved.projects.iter().map(view).collect(),
@@ -142,6 +153,7 @@ impl Host {
             changed: Notify::new(),
             sessions: Mutex::default(),
             cli: AsyncMutex::default(),
+            chrome_default: AtomicBool::new(chrome_by_default(&config)),
             learned: AsyncMutex::default(),
             left: Mutex::default(),
             finder: Finder::default(),
@@ -770,6 +782,10 @@ impl Host {
         if !folder.is_dir() {
             return Err(format!("The folder '{}' is missing.", project.folder));
         }
+        // The user may have changed it since. While the file is being replaced, the last answer holds.
+        if let Ok(config) = tokio::fs::read(self.options.home.join(".claude.json")).await {
+            self.chrome_default.store(chrome_by_default(&config), Ordering::Relaxed);
+        }
         let program = self.cli().await?.path;
         let mut servers = self.servers(&program, &folder).await;
         let levels = lock(&self.saved).sharing.clone();
@@ -788,6 +804,10 @@ impl Host {
             Some(Sharing::All) | None => true,
         });
         Ok(Prepared { program, folder, profile: project.profile, servers })
+    }
+
+    pub fn chrome_default(&self) -> bool {
+        self.chrome_default.load(Ordering::Relaxed)
     }
 
     pub async fn cli(&self) -> Result<CliBinary, String> {

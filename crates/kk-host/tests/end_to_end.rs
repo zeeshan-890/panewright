@@ -267,6 +267,30 @@ async fn work_goes_on_without_a_window_and_state_survives_a_restart() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn chrome_follows_claudes_setting_until_the_user_chooses() {
+    let setup = begin("chrome", true).await;
+    let home = setup.data.with_file_name("home");
+    std::fs::write(home.join(".claude.json"), r#"{"claudeInChromeDefaultEnabled": true}"#).unwrap();
+    let mut window = Window::open(&setup).await;
+    let (_, session) = window.session_in(&setup).await;
+    // The answer names the options that the process was started with.
+    window.say(&session, "options").await;
+    window.until("the answer", |w| w.session().turns == 1).await;
+    window.until("the row", |w| w.texts().len() == 2).await;
+    assert!(window.texts().last().unwrap().contains("--chrome"));
+    assert!(window.session().chrome);
+
+    window.call(Call::SetChrome { session: session.clone(), on: false }).await.unwrap();
+    window.until("the end", |w| w.session().phase == Phase::Asleep).await;
+    window.say(&session, "options").await;
+    window.until("the answer", |w| w.session().turns == 2).await;
+    window.until("the row", |w| w.texts().len() == 4).await;
+    assert!(!window.texts().last().unwrap().contains("--chrome"));
+    assert!(!window.session().chrome);
+    setup.host.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn messages_wait_and_can_be_taken_back() {
     let setup = begin("queue", true).await;
     let mut window = Window::open(&setup).await;

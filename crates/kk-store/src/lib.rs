@@ -66,8 +66,10 @@ pub struct SavedPane {
     pub effort: Option<String>,
     #[serde(default)]
     pub no_thinking: bool,
-    #[serde(default)]
-    pub chrome: bool,
+    /// `None` follows Claude Code's own "on by default" setting. The older `chrome` key is not
+    /// read: it said `false` for every session in which the user had chosen nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_chrome: Option<bool>,
     #[serde(default)]
     pub desktop: bool,
     /// The central session, which starts and watches the sessions of other projects.

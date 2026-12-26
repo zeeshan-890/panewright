@@ -94,6 +94,8 @@ Background tasks marked `ambient: true` belong to the CLI itself. Do not count o
 
 Start options used: `--effort`, `--chrome`, `--fork-session`, `--resume-session-at`.
 
+The CLI does not apply `claudeInChromeDefaultEnabled` from `~/.claude.json` to sessions like ours (seen with 2.1.355), so the host reads it and passes `--chrome`. This adds no process and no measurable memory.
+
 ## 4. Messages from the CLI
 
 | Type | Use |

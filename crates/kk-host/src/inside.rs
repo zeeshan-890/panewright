@@ -168,7 +168,7 @@ impl Host {
             model: from.model,
             effort: from.effort,
             no_thinking: from.no_thinking,
-            chrome: from.chrome,
+            use_chrome: from.use_chrome,
             ..SavedPane::default()
         });
         reply(id)

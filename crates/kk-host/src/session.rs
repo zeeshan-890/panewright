@@ -121,7 +121,8 @@ pub struct Actor {
     draft: String,
     effort: Option<String>,
     no_thinking: bool,
-    chrome: bool,
+    /// What the user chose here. `None` follows Claude Code's setting.
+    use_chrome: Option<bool>,
     desktop: bool,
     conductor: bool,
     led_by: Option<String>,
@@ -177,7 +178,7 @@ pub fn spawn(host: Arc<Host>, pane: SavedPane) -> mpsc::Sender<Message> {
         draft: pane.draft,
         effort: pane.effort,
         no_thinking: pane.no_thinking,
-        chrome: pane.chrome,
+        use_chrome: pane.use_chrome,
         desktop: pane.desktop,
         conductor: pane.conductor,
         led_by: pane.led_by,
@@ -331,8 +332,8 @@ impl Actor {
             }
             Command::SetChrome(on) => {
                 // The connection is made when the process starts.
-                self.renew |= self.live.is_some() && self.chrome != on;
-                self.chrome = on;
+                self.renew |= self.live.is_some() && self.chrome() != on;
+                self.use_chrome = Some(on);
                 self.renew_if_idle();
                 self.save();
                 Ok(())
@@ -570,7 +571,7 @@ impl Actor {
             resume: self.conversation.clone(),
             resume_at: self.cut.as_ref().map(|cut| cut.after.clone()),
             effort: self.effort.clone(),
-            chrome: self.chrome,
+            chrome: self.chrome(),
             claimed_mcp: claimed,
             suggestions: true,
             save_transcript: true,
@@ -920,6 +921,10 @@ impl Actor {
         }
     }
 
+    fn chrome(&self) -> bool {
+        self.use_chrome.unwrap_or_else(|| self.host.chrome_default())
+    }
+
     fn renew_if_idle(&mut self) {
         let state = self.live.as_ref().map(|live| live.tracker.state());
         if self.renew && state == Some(SessionState::Idle) {
@@ -1017,7 +1022,7 @@ impl Actor {
             draft: self.draft.clone(),
             effort: self.effort.clone(),
             no_thinking: self.no_thinking,
-            chrome: self.chrome,
+            use_chrome: self.use_chrome,
             desktop: self.desktop,
             conductor: self.conductor,
             led_by: self.led_by.clone(),
@@ -1070,7 +1075,7 @@ impl Actor {
             effort: self.default_effort.clone().or(self.effort.clone()),
             thinking: !self.no_thinking,
             fast: self.fast,
-            chrome: self.chrome,
+            chrome: self.chrome(),
             desktop: self.desktop,
             remote: self.remote.clone(),
             waiting: self

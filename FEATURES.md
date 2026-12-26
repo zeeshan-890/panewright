@@ -125,7 +125,7 @@ Karkhana has no extension system of its own (decided 2026-12-20), and VS Code ex
 | V1 | Dictate into the message box: the microphone button or Ctrl+D starts and stops it, and holding either down records only while held. With `parakeet.dll` (whisper.cpp) and its model in the tools folder, the words are written on this PC and appear while being said, without "um", "uh" and stutters. A process of its own (`karkhana.exe speech`) holds the model, about 500 MB, only while the microphone is open. Without them, Windows speech recognition writes the words | Text appears at the caret while speaking; Esc or typing ends it; nothing is sent until the user confirms. With Windows recognition and without the setting it needs, the box says so and offers to open it |
 | V2 | Voice mode, off until chosen: a pause of 2 seconds sends the message and the answer is read aloud; spoken approval requests | Uses installed Windows voices; the microphone is closed while the answer is read |
 | V3 | Voice commands for the control centre, such as "what is waiting?" | Approvals for risky actions still need a key or click |
-| B1 | Browser use through Claude in Chrome | Works from any pane; set up once |
+| B1 | Browser use through Claude in Chrome. Follows Claude Code's own "on by default" setting; each session can be switched on or off by itself | Works from any pane; set up once |
 | B2 | Desktop control: see the screen, use mouse and keyboard | One session at a time; moving the mouse pauses it |
 
 Urdu in V1 to V3 depends on the speech languages installed in Windows. See [PROJECT.md §9](PROJECT.md#9-open-questions).

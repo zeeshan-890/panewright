@@ -78,6 +78,13 @@ fn converse(message: &Value) {
             changed(&new, Value::Null);
             done("Two files changed.");
         }
+        // Answers with the options it was started with.
+        "options" => {
+            let options = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+            say(&json!({"type": "assistant", "session_id": CONVERSATION,
+                "message": {"content": [{"type": "text", "text": options}]}}));
+            done(&options);
+        }
         "hang" => event(json!({"type": "message_start"})),
         "ask" => {
             say(&json!({"type": "assistant", "session_id": CONVERSATION, "message": {"content": [
