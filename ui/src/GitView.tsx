@@ -46,18 +46,19 @@ function ago(seconds: number): string {
 // ----- the list -----
 
 type List = "conflict" | "staged" | "work";
-type Part = List | "history" | "stashes" | "pulls";
+// "graph" was "history" while that part started folded. The new name makes it start open for everyone.
+type Part = List | "graph" | "stashes" | "pulls";
 type Row =
   | { kind: "head"; part: Part; label: string; count?: number }
   | { kind: "file"; list: List; file: GitFile }
-  | { kind: "commit"; commit: GitCommit }
-  | { kind: "changed"; commit: string; file: GitFile }
+  | { kind: "commit"; commit: GitCommit; graph: Graph }
+  | { kind: "changed"; commit: string; file: GitFile; lanes: Lanes }
   | { kind: "stash"; stash: GitStash }
   | { kind: "pull"; pull: PullRequest }
   | { kind: "more" }
   | { kind: "note"; text: string };
 
-const [folded, setFolded] = remembered<string>("gitFolded", "history stashes pulls");
+const [folded, setFolded] = remembered<string>("gitFolded", "stashes pulls");
 const isOpen = (part: Part) => !folded().split(" ").includes(part);
 const fold = (part: Part, open = !isOpen(part)) => {
   const rest = folded().split(" ").filter((other) => other && other !== part);
@@ -70,6 +71,87 @@ const filesOf = (status: GitStatus, list: List) =>
   status.files.filter(list === "conflict" ? (file) => file.conflict : list === "staged" ? isStaged : isChanged);
 
 const PAGE = 100;
+
+/** How much of the height the changes take, in percent. The history gets the rest. */
+const [share, setShare] = remembered<string>("gitShare", "50");
+const HALF = "50";
+
+// ----- the graph beside the commits -----
+
+/** For each lane, from left to right, the commit that its line leads down to. */
+type Lanes = readonly (string | null)[];
+type Graph = { id: string; column: number; above: Lanes; below: Lanes; merged: number[] };
+
+/** Gives each commit a lane. A commit continues the lane of its first child; other parents open lanes of their own. */
+function graphOf(commits: GitCommit[]): Graph[] {
+  let lanes: (string | null)[] = [];
+  return commits.map(({ id, parents }) => {
+    const above = lanes;
+    const free = (list: Lanes) => {
+      const at = list.indexOf(null);
+      return at < 0 ? list.length : at;
+    };
+    const known = above.indexOf(id);
+    const column = known < 0 ? free(above) : known;
+    const below = above.map((to) => (to === id ? null : to));
+    below[column] = parents[0] ?? null;
+    const merged = parents.slice(1).map((parent) => {
+      const own = below.indexOf(parent);
+      const at = own < 0 ? free(below) : own;
+      below[at] = parent;
+      return at;
+    });
+    while (below.length && below.at(-1) === null) below.pop();
+    lanes = below;
+    return { id, column, above, below, merged };
+  });
+}
+
+const STEP = 11;
+/** More lanes than this are cut off, so that the subjects stay readable. */
+const LANES = 6;
+const laneX = (lane: number) => 8 + lane * STEP;
+const widthOf = (lanes: number) => laneX(Math.min(LANES, Math.max(1, lanes)) - 1) + 8;
+const lineClass = (lane: number) => `lane-${lane % 5}`;
+
+function GraphCell(props: { graph: Graph; here: boolean }) {
+  const { id, column, above, below, merged } = props.graph;
+  const bend = (from: number, top: number, to: number, bottom: number) => {
+    const middle = (top + bottom) / 2;
+    return `M${laneX(from)} ${top}C${laneX(from)} ${middle} ${laneX(to)} ${middle} ${laneX(to)} ${bottom}`;
+  };
+  return (
+    <svg class="git-graph" width={widthOf(Math.max(above.length, below.length, column + 1))} height="22" aria-hidden="true">
+      <For each={above}>
+        {(to, lane) => (
+          <Show when={to !== null}>
+            <path class={lineClass(lane())} d={to === id ? bend(lane(), 0, column, 11) : `M${laneX(lane())} 0V22`} />
+          </Show>
+        )}
+      </For>
+      <Show when={below[column] != null}>
+        <path class={lineClass(column)} d={`M${laneX(column)} 11V22`} />
+      </Show>
+      <For each={merged}>{(lane) => <path class={lineClass(lane)} d={bend(column, 11, lane, 22)} />}</For>
+      <circle class={lineClass(column)} classList={{ here: props.here }} cx={laneX(column)} cy="11" r="4" />
+    </svg>
+  );
+}
+
+/** The lines go on past the files of an open commit. */
+function GraphLines(props: { lanes: Lanes }) {
+  return (
+    <svg class="git-graph" width={widthOf(props.lanes.length)} height="22" aria-hidden="true">
+      <For each={props.lanes}>
+        {(to, lane) => (
+          <Show when={to !== null}>
+            <path class={lineClass(lane())} d={`M${laneX(lane())} 0V22`} />
+          </Show>
+        )}
+      </For>
+    </svg>
+  );
+}
 
 /** History, stashes and pull requests, read only while their part is open. */
 function createExtras(id: () => string, status: () => GitStatus | null | undefined) {
@@ -104,8 +186,8 @@ function createExtras(id: () => string, status: () => GitStatus | null | undefin
     }),
   );
   createEffect(
-    on([id, file, place, () => isOpen("history")], () => {
-      if (place() !== undefined && isOpen("history")) void load(0);
+    on([id, file, place, () => isOpen("graph")], () => {
+      if (place() !== undefined && isOpen("graph")) void load(0);
     }),
   );
   createEffect(
@@ -159,19 +241,6 @@ export function GitView() {
       if (!now.files.length) list.push({ kind: "note", text: t("noChanges") });
     }
     if (now.more) list.push({ kind: "note", text: t("moreChanges") });
-    const file = extras.file();
-    if (part("history", file ? t("historyOf", { name: nameOf(file) }) : t("history"))) {
-      const commits = extras.commits();
-      if (!commits) list.push({ kind: "note", text: t("loading") });
-      else if (!commits.length) list.push({ kind: "note", text: t("noCommits") });
-      for (const commit of commits ?? []) {
-        list.push({ kind: "commit", commit });
-        for (const file of extras.details().get(commit.id)?.files ?? []) {
-          list.push({ kind: "changed", commit: commit.id, file });
-        }
-      }
-      if (extras.more()) list.push({ kind: "more" });
-    }
     if (now.stashes && part("stashes", t("stashes"), now.stashes)) {
       for (const stash of extras.stashes() ?? []) list.push({ kind: "stash", stash });
     }
@@ -184,6 +253,45 @@ export function GitView() {
     }
     return list;
   });
+
+  // The history of one file leaves commits out, so its lines would lead nowhere.
+  const graphs = createMemo(() => {
+    const commits = extras.commits() ?? [];
+    return graphOf(extras.file() === undefined ? commits : commits.map((commit) => ({ ...commit, parents: [] })));
+  });
+  const history = createMemo((): Row[] => {
+    if (!isOpen("graph")) return [];
+    const commits = extras.commits();
+    if (!commits) return [{ kind: "note", text: t("loading") }];
+    if (!commits.length) return [{ kind: "note", text: t("noCommits") }];
+    const list: Row[] = [];
+    commits.forEach((commit, index) => {
+      const graph = graphs()[index];
+      if (!graph) return;
+      list.push({ kind: "commit", commit, graph });
+      for (const file of extras.details().get(commit.id)?.files ?? []) {
+        list.push({ kind: "changed", commit: commit.id, file, lanes: graph.below });
+      }
+    });
+    if (extras.more()) list.push({ kind: "more" });
+    return list;
+  });
+  const historyHead = (): Row => {
+    const file = extras.file();
+    return { kind: "head", part: "graph", label: file ? t("historyOf", { name: nameOf(file) }) : t("history") };
+  };
+
+  let split!: HTMLDivElement;
+  const pull = (event: PointerEvent & { currentTarget: HTMLElement }) => {
+    const bar = event.currentTarget;
+    const { top, height } = split.getBoundingClientRect();
+    bar.setPointerCapture(event.pointerId);
+    const move = (at: PointerEvent) =>
+      setShare(String(Math.round(Math.max(15, Math.min(85, ((at.clientY - top) / height) * 100)))));
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("lostpointercapture", () => bar.removeEventListener("pointermove", move), { once: true });
+    event.preventDefault();
+  };
 
   /** Opens what a click on a file should show. */
   const show = (list: List, file: GitFile, how: { keep?: boolean; beside?: boolean }) => {
@@ -310,7 +418,7 @@ export function GitView() {
           <IconButton icon="undo" label={t("discardAll")} onClick={() => discard(id(), files())} />
           <IconButton icon="plus" label={t("stageAll")} onClick={() => stage(files())} />
         </Match>
-        <Match when={props.part === "history" && extras.file()}>
+        <Match when={props.part === "graph" && extras.file()}>
           <IconButton icon="close" label={t("wholeHistory")} onClick={() => setHistoryOf(null)} />
         </Match>
         <Match when={props.part === "pulls"}>
@@ -379,14 +487,15 @@ export function GitView() {
         const { commit } = row;
         const open = () => extras.details().has(commit.id);
         const about = () =>
-          [extras.details().get(commit.id)?.message ?? commit.subject, "", commit.author, new Date(commit.time * 1000).toLocaleString(), commit.id].join("\n");
+          [extras.details().get(commit.id)?.message ?? commit.subject, "", commit.author, new Date(commit.time * 1000).toLocaleString(), ...commit.refs, commit.id].join("\n");
         return (
           <div class="tree-row git-row" title={plain(about())} aria-expanded={open()} onContextMenu={(event) => openMenu(event, commitMenu(commit))}>
             <button type="button" aria-expanded={open()} onClick={() => void extras.toggle(commit)}>
-              <Icon name="chevron" />
+              <GraphCell graph={row.graph} here={status()?.commit === commit.id} />
               <span class="tree-name git-subject" dir="auto">
                 {plain(commit.subject)}
               </span>
+              <span class="git-author faint">{plain(commit.author)}</span>
               <For each={commit.refs.slice(0, 3)}>
                 {(name) => <span class="git-ref">{plain(name.replace("HEAD -> ", "").replace("tag: ", ""))}</span>}
               </For>
@@ -404,6 +513,7 @@ export function GitView() {
         return (
           <div class="tree-row git-row git-inner" title={file.path}>
             <button type="button" onClick={(event) => open({ beside: event.ctrlKey })} onDblClick={() => open({ keep: true })}>
+              <GraphLines lanes={row.lanes} />
               <File file={file} letter={letter} class={letter === "A" ? "new" : "changed-name"} />
             </button>
           </div>
@@ -545,12 +655,34 @@ export function GitView() {
         </Match>
         <Match when={status()}>
           {(now) => (
-            <>
-              <CommitBox project={id()} status={now()} />
-              <div class="git-list">
-                <Virtual rows={rows()}>{draw}</Virtual>
+            <div class="git-split" ref={split}>
+              <div class="git-changes" style={{ "flex-grow": isOpen("graph") ? share() : 1 }}>
+                <CommitBox project={id()} status={now()} />
+                <div class="git-list">
+                  <Virtual rows={rows()}>{draw}</Virtual>
+                </div>
               </div>
-            </>
+              <div
+                class="git-history"
+                classList={{ folded: !isOpen("graph") }}
+                style={{ "flex-grow": isOpen("graph") ? 100 - Number(share()) : 0 }}
+              >
+                <Show when={isOpen("graph")}>
+                  <div
+                    class="git-sash"
+                    role="separator"
+                    aria-orientation="horizontal"
+                    aria-label={t("resizeHistory")}
+                    onPointerDown={pull}
+                    onDblClick={() => setShare(HALF)}
+                  />
+                </Show>
+                {draw(historyHead())}
+                <div class="git-list">
+                  <Virtual rows={history()}>{draw}</Virtual>
+                </div>
+              </div>
+            </div>
           )}
         </Match>
       </Switch>
@@ -853,6 +985,6 @@ export const onShowGit = (show: () => void) => {
 export function showHistory(place: { project: string; path: string }) {
   showTreeOf(place.project);
   setHistoryOf(place);
-  fold("history", true);
+  fold("graph", true);
   reveal();
 }

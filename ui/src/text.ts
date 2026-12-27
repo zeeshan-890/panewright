@@ -125,6 +125,7 @@ const en = {
   themeSystem: "Theme: same as Windows",
   themeForProject: "Theme for this project",
   resizeSidebar: "Resize the side bar",
+  resizeHistory: "Move the line between changes and history",
   themeForProjectNamed: "Theme for {name}",
   themeInherit: "Same as everywhere else",
   menus: "Menu bar",

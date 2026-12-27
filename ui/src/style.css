@@ -2716,9 +2716,96 @@ select {
   rotate: 90deg;
   scale: 0.8;
 }
+.git-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.git-changes,
+.git-history {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+}
+/* A long commit message or a merge in progress scrolls here instead of covering the history. */
+.git-changes {
+  min-height: 160px;
+  overflow: hidden auto;
+}
+.git-history {
+  position: relative;
+  min-height: 88px;
+  border-top: 1px solid var(--line);
+}
+.git-history.folded {
+  min-height: 23px;
+}
+.git-history > .git-head {
+  flex: none;
+}
+.git-sash {
+  position: absolute;
+  inset: -4px 0 auto;
+  height: 7px;
+  z-index: 5;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.git-sash:hover,
+.git-sash:active {
+  background: var(--brand, var(--accent));
+  opacity: 0.6;
+}
 .git-list {
   flex: 1;
   min-height: 0;
+}
+.git-changes > .git-list {
+  min-height: 44px;
+}
+.git-graph {
+  flex: none;
+  overflow: hidden;
+  fill: none;
+  stroke-width: 1.5;
+}
+.git-graph .lane-0 { stroke: var(--accent); }
+.git-graph .lane-1 { stroke: var(--warn); }
+.git-graph .lane-2 { stroke: var(--good); }
+.git-graph .lane-3 { stroke: var(--bad); }
+.git-graph .lane-4 { stroke: var(--brand); }
+.git-graph circle.lane-0 { fill: var(--accent); }
+.git-graph circle.lane-1 { fill: var(--warn); }
+.git-graph circle.lane-2 { fill: var(--good); }
+.git-graph circle.lane-3 { fill: var(--bad); }
+.git-graph circle.lane-4 { fill: var(--brand); }
+/* The commit that is checked out is a ring. */
+.git-graph circle.here {
+  fill: var(--side);
+  stroke-width: 2.5;
+}
+.git-row > button:has(> .git-graph) {
+  padding-inline-start: 8px;
+}
+.git-author {
+  flex: none;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* In a narrow side bar the subject comes first. The tooltip has the author and every branch. */
+.git-history {
+  container-type: inline-size;
+}
+.git-history .git-ref {
+  flex: none;
+}
+@container (max-width: 380px) {
+  .git-author,
+  .git-ref ~ .git-ref {
+    display: none;
+  }
 }
 .git-row {
   padding-inline: 0 8px;
@@ -2734,9 +2821,6 @@ select {
 }
 .git-row > button:has(> [data-icon="chevron"]) {
   padding-inline-start: 4px;
-}
-.git-row.git-inner > button {
-  padding-inline-start: 36px;
 }
 .git-row > button > .icon {
   color: var(--faint);

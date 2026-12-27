@@ -102,7 +102,7 @@ Made for the user's main complaint: switching between sessions all day.
 | T1 | Terminals per project: several, split, PowerShell, cmd or Git Bash | `vim` and `htop`-style programs draw correctly |
 | T2 | Links and file paths clickable; output can be sent to Claude | |
 | T3 | Detect dev servers and show their address | |
-| G1 | Git status, staging by part, commit, push, pull, branches, stash, history | Uses the user's own git settings and hooks |
+| G1 | Git status, staging by part, commit, push, pull, branches, stash, history. The view is split like VS Code's: changes above, the history with its graph below. Each half scrolls on its own | Uses the user's own git settings and hooks. The line between the halves can be dragged, its place is kept, and a double-click puts it back in the middle |
 | G2 | Conflict view, with an option to ask Claude | |
 | G3 | Commit message suggested by Claude on request | Never commits by itself |
 | G4 | Pull requests through `gh` when installed | |
